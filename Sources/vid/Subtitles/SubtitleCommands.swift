@@ -42,29 +42,43 @@ struct AddSubtitleCommand: AsyncParsableCommand {
     var title = "ENG"
 
     /// Whether to delete the external subtitle file after it is successfully embedded.
-    ///
-    /// Preserves the `--remove-subtitle` flag spelling via an explicit long name.
     @Flag(
         name: .customLong("remove-subtitle"),
         help: "Permanently remove the external subtitle after success.")
     var shouldRemoveSubtitle = false
 
-    /// Resolves the input paths and embeds the subtitle track into the video.
+    /// Rejects a subtitle path that names the video itself.
     ///
-    /// - Throws: A ``MediaDiscoveryError`` when either resolved path does not exist, a
-    ///   `ValidationError` when the video and subtitle resolve to the same file,
-    ///   or any error thrown while building the output policy or processing the
-    ///   video. When `shouldRemoveSubtitle` is set, a successful embed deletes
-    ///   the external subtitle file from disk.
+    /// - Throws: `ValidationError` when both paths resolve to the same file.
+    mutating func validate() throws {
+        guard
+            FilePathResolver.resolvedURL(for: video) != FilePathResolver.resolvedURL(for: subtitle)
+        else {
+            throw ValidationError("The video and subtitle must be different files.")
+        }
+    }
+
+    /// Embeds the subtitle track into the video and reports the files changed.
+    ///
+    /// - Throws: A ``MediaDiscoveryError`` when either path does not exist, or
+    ///   any error thrown while processing the video or removing the subtitle.
     mutating func run() async throws {
-        try await AddSubtitleWorkflow().run(
-            video: FilePathResolver.resolvedURL(for: video),
-            subtitle: FilePathResolver.resolvedURL(for: subtitle),
-            outputPolicy: output.makeOutputPolicy(),
+        let videoURL = FilePathResolver.resolvedURL(for: video)
+        guard FileManager.default.fileExists(atPath: videoURL.path) else {
+            throw MediaDiscoveryError.fileDoesNotExist(path: videoURL.path)
+        }
+
+        let embedding = SubtitleEmbedding(
+            runner: MediaCommandRunner(outputPolicy: output.makeOutputPolicy()),
             language: language,
             title: title,
-            removeSubtitle: shouldRemoveSubtitle,
+            removesSubtitle: shouldRemoveSubtitle
         )
+        let subtitleURL = FilePathResolver.resolvedURL(for: subtitle)
+        let report = try await embedding.runner.run([videoURL]) { video, progress in
+            try await embedding.add(subtitleURL, to: video, progress: progress)
+        }
+        try JSONOutput.write(report)
     }
 }
 
@@ -102,72 +116,72 @@ struct AddMatchingSubtitlesCommand: AsyncParsableCommand {
         help: "Permanently remove external subtitles after success.")
     var shouldRemoveMatchedSubtitles = false
 
-    /// Embeds the matching subtitle file for each discovered video.
-    ///
-    /// For every input video, this looks for a sibling file with the same base
-    /// name and the configured subtitle extension and embeds it as a track.
-    ///
-    /// - Throws: A `ValidationError` when `--subtitle-extension` is empty, and
-    ///   any error thrown while discovering inputs, building the output policy,
-    ///   or processing a video. When `shouldRemoveMatchedSubtitles` is set, each
-    ///   successful embed deletes the matched subtitle file from disk.
-    mutating func run() async throws {
-        let outputPolicy = try output.makeOutputPolicy()
-        let workflow = AddSubtitleWorkflow()
-        let normalizedExtension = subtitleExtension.trimmingCharacters(
-            in: CharacterSet(charactersIn: "."))
+    private var normalizedExtension: String {
+        subtitleExtension.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+    }
 
+    /// Rejects a subtitle extension that is empty once its dots are removed.
+    ///
+    /// - Throws: `ValidationError` when `--subtitle-extension` is empty.
+    mutating func validate() throws {
         guard !normalizedExtension.isEmpty else {
             throw ValidationError("--subtitle-extension cannot be empty.")
         }
+    }
 
-        for video in try input.files() {
-            let subtitle = video.deletingPathExtension().appendingPathExtension(normalizedExtension)
-            try await workflow.run(
-                video: video,
-                subtitle: subtitle,
-                outputPolicy: outputPolicy,
-                language: language,
-                title: title,
-                removeSubtitle: shouldRemoveMatchedSubtitles,
-            )
+    /// Embeds the matching subtitle file for each discovered video and reports
+    /// the files changed.
+    ///
+    /// For every input video, this looks for a sibling file with the same base
+    /// name and the configured subtitle extension and embeds it as a track. A
+    /// missing subtitle stops the batch.
+    ///
+    /// - Throws: Any error thrown while discovering inputs, processing a
+    ///   video, or removing a matched subtitle.
+    mutating func run() async throws {
+        let embedding = SubtitleEmbedding(
+            runner: MediaCommandRunner(outputPolicy: output.makeOutputPolicy()),
+            language: language,
+            title: title,
+            removesSubtitle: shouldRemoveMatchedSubtitles
+        )
+        let videos = try input.files()
+        try embedding.runner.outputPolicy.validateDistinctDestinations(
+            for: videos,
+            outputFilenameSuffix: AddSubtitlePlan.outputFilenameSuffix
+        )
+
+        let subtitleExtension = normalizedExtension
+        let report = try await embedding.runner.run(videos) { video, progress in
+            let subtitle = video.deletingPathExtension().appendingPathExtension(subtitleExtension)
+            return try await embedding.add(subtitle, to: video, progress: progress)
         }
+        try JSONOutput.write(report)
     }
 }
 
-private struct AddSubtitleWorkflow {
-    let processor = MediaProcessor()
+/// Adds one external subtitle file to a video and optionally deletes the file.
+private struct SubtitleEmbedding {
+    let runner: MediaCommandRunner
+    let language: String
+    let title: String
+    let removesSubtitle: Bool
 
-    func run(
-        video: URL,
-        subtitle: URL,
-        outputPolicy: OutputPolicy,
-        language: String,
-        title: String,
-        removeSubtitle: Bool,
-    ) async throws {
-        guard FileManager.default.fileExists(atPath: video.path) else {
-            throw MediaDiscoveryError.fileDoesNotExist(path: video.path)
-        }
+    func add(
+        _ subtitle: URL,
+        to video: URL,
+        progress: @escaping @Sendable (_ fraction: Double) async -> Void
+    ) async throws -> MediaItemReport {
         guard FileManager.default.fileExists(atPath: subtitle.path) else {
             throw MediaDiscoveryError.fileDoesNotExist(path: subtitle.path)
         }
-        guard video.standardizedFileURL != subtitle.standardizedFileURL else {
-            throw ValidationError("The video and subtitle must be different files.")
-        }
 
-        _ = try await processor.process(
-            video,
-            outputPolicy: outputPolicy,
-            plan: AddSubtitlePlan(
-                subtitle: subtitle,
-                language: language,
-                title: title,
-            ),
-        )
-
-        if removeSubtitle {
-            try FileManager.default.removeItem(at: subtitle)
+        let plan = AddSubtitlePlan(subtitle: subtitle, language: language, title: title)
+        let changes = try await runner.apply(plan, to: video, progress: progress)
+        guard removesSubtitle else {
+            return runner.report(video, changes: changes)
         }
+        try FileManager.default.removeItem(at: subtitle)
+        return runner.report(video, changes: changes, removing: [subtitle])
     }
 }

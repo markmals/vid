@@ -7,7 +7,11 @@ import MediaProcessing
 public struct AddSubtitlePlan: MediaOperationPlan {
     /// The filename suffix (`subtitled`) applied when the default output would
     /// collide with the source file.
-    public var outputFilenameSuffix: String { "subtitled" }
+    public static let outputFilenameSuffix = "subtitled"
+
+    /// The filename suffix (`subtitled`) applied when the default output would
+    /// collide with the source file.
+    public var outputFilenameSuffix: String { Self.outputFilenameSuffix }
 
     /// The external subtitle file to add as a new track.
     public let subtitle: URL

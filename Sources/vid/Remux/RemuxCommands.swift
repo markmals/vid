@@ -34,22 +34,20 @@ struct RemuxCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Audio bitrate used when audio is encoded.")
     var audioBitrate = "320k"
 
-    /// Remuxes each discovered input into an MP4 container.
+    /// Remuxes each discovered input into an MP4 container and reports the files changed.
     ///
     /// - Throws: Any error raised while discovering inputs or processing files.
     mutating func run() async throws {
-        try await RemuxWorkflow().run(
-            files: input.files(),
-            outputPolicy: output.makeOutputPolicy(),
-            plan: RemuxPlan(
-                outputFilenameSuffix: "remuxed",
-                settings: RemuxSettings(
-                    isAppleCompatible: isAppleCompatible,
-                    audioEncoding: audioCodec.encoding(bitrate: audioBitrate),
-                    subtitleHandling: subtitles.handling,
-                ),
+        let plan = RemuxPlan(
+            outputFilenameSuffix: "remuxed",
+            settings: RemuxSettings(
+                isAppleCompatible: isAppleCompatible,
+                audioEncoding: audioCodec.encoding(bitrate: audioBitrate),
+                subtitleHandling: subtitles.handling,
             ),
         )
+        let runner = MediaCommandRunner(outputPolicy: output.makeOutputPolicy())
+        try JSONOutput.write(await runner.run(input.files(), plan: plan))
     }
 }
 
@@ -78,39 +76,19 @@ struct TagCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Audio bitrate used when audio is encoded.")
     var audioBitrate = "320k"
 
-    /// Tags each discovered input as an Apple-compatible MP4.
+    /// Tags each discovered input as an Apple-compatible MP4 and reports the files changed.
     ///
     /// - Throws: Any error raised while discovering inputs or processing files.
     mutating func run() async throws {
-        try await RemuxWorkflow().run(
-            files: input.files(),
-            outputPolicy: output.makeOutputPolicy(),
-            plan: RemuxPlan(
-                outputFilenameSuffix: "tagged",
-                settings: RemuxSettings(
-                    isAppleCompatible: true,
-                    audioEncoding: audioCodec.encoding(bitrate: audioBitrate),
-                    subtitleHandling: subtitles.handling,
-                ),
+        let plan = RemuxPlan(
+            outputFilenameSuffix: "tagged",
+            settings: RemuxSettings(
+                isAppleCompatible: true,
+                audioEncoding: audioCodec.encoding(bitrate: audioBitrate),
+                subtitleHandling: subtitles.handling,
             ),
         )
-    }
-}
-
-private struct RemuxWorkflow {
-    let processor = MediaProcessor()
-
-    func run(
-        files: [URL],
-        outputPolicy: OutputPolicy,
-        plan: RemuxPlan,
-    ) async throws {
-        for file in files {
-            _ = try await processor.process(
-                file,
-                outputPolicy: outputPolicy,
-                plan: plan,
-            )
-        }
+        let runner = MediaCommandRunner(outputPolicy: output.makeOutputPolicy())
+        try JSONOutput.write(await runner.run(input.files(), plan: plan))
     }
 }

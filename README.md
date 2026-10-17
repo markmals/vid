@@ -66,7 +66,7 @@ When scanning directories, `vid` recognizes these extensions:
 3gp avi flv m2ts m4v mkv mov mp4 mpeg mpg mts ts webm wmv
 ```
 
-An explicitly supplied file is still sent to `ffprobe` even if its extension is not in that list. Duplicate paths are processed once, and batches run sequentially in deterministic path order. Processing stops at the first error.
+An explicitly supplied file is ignored unless its extension is in that list. Duplicate paths are processed once, and batches run sequentially in deterministic path order. Before any file is processed, a batch is rejected with `CONFLICT` when two inputs would be written to the same output. Processing stops at the first error; see [Results, progress, and errors](#results-progress-and-errors) for how a partial batch is reported.
 
 ## Output and source-file behavior
 
@@ -87,7 +87,7 @@ Movie.mp4 -> Movie.remuxed.mp4
 Movie.mp4 -> Movie.tagged.mp4
 Movie.mp4 -> Movie.encoded.mp4
 Movie.mp4 -> Movie.repaired.mp4
-Movie.mp4 -> Movie.subbed.mp4
+Movie.mp4 -> Movie.subtitled.mp4
 ```
 
 The `remux`, `tag`, `encode`, `repair`, and subtitle commands support these
@@ -108,6 +108,64 @@ output options:
 > the macOS Trash or a Linux desktop trash directory.
 
 FFmpeg always writes to a hidden temporary file first. `vid` verifies that the temporary output is non-empty before moving it into place or removing a source file. Existing outputs are rejected unless `--overwrite` is present.
+
+## Results, progress, and errors
+
+Every command writes exactly one JSON document to standard output when it succeeds, and nothing else. The document is indented when standard output is a terminal and a single line otherwise, so it can be piped straight into `jq`:
+
+```sh
+vid remux Movie.mkv | jq -r '.items[].output'
+```
+
+A media command reports one item per input, in processing order:
+
+```json
+{
+  "items" : [
+    {
+      "createdFiles" : ["/Media/Movie.mp4"],
+      "input" : "/Media/Movie.mkv",
+      "output" : "/Media/Movie.mp4",
+      "removedFiles" : ["/Media/Movie.mkv"],
+      "replacedFiles" : [],
+      "status" : "completed"
+    }
+  ]
+}
+```
+
+| Field           | Meaning                                                                        |
+| --------------- | ------------------------------------------------------------------------------ |
+| `input`         | Absolute path of the source                                                    |
+| `status`        | `completed`, or `skipped` with a `reason` (for example from `--skip-hevc`)     |
+| `output`        | The main MP4; absent for a skipped input                                       |
+| `createdFiles`  | Files that did not exist before, including extracted subtitle sidecars         |
+| `replacedFiles` | Existing files whose contents were replaced, such as an MP4 replaced in place  |
+| `removedFiles`  | Files deleted, such as a source removed by `--remove-source` or `--replace`    |
+
+Progress goes to standard error: a redrawn bar on a terminal, or one `[n/total] path` line per input otherwise. FFmpeg's own output is limited to warnings and errors, also on standard error.
+
+A failure exits with a nonzero status, and the last thing written to standard error is a JSON error document:
+
+```json
+{"error":{"code":"CONFLICT","details":{"path":"/Media/Movie.mp4"},"message":"Output already exists at '/Media/Movie.mp4'.","retryable":false,"suggestion":"Pass --overwrite to replace existing files."},"failedInput":"/Media/Movie.mkv","items":[],"remainingInputs":[]}
+```
+
+When a batch stops partway, `items` lists the inputs that already completed (their changes are committed), `failedInput` names the input that failed (its staged work was rolled back), and `remainingInputs` lists the inputs that were never attempted.
+
+| Code                | Exit status | Meaning                                                                            |
+| ------------------- | ----------- | ---------------------------------------------------------------------------------- |
+| `INVALID_ARGUMENT`  | 64          | An argument is missing, malformed, or combined with an incompatible one            |
+| `UNSUPPORTED_MEDIA` | 65          | ffprobe could not read the input as media, or it lacks a required stream           |
+| `NOT_FOUND`         | 66          | An input path does not exist, or no supported media files matched it               |
+| `TOOL_NOT_FOUND`    | 69          | `ffmpeg` or `ffprobe` is not installed or not on `PATH`                            |
+| `INTERNAL`          | 70          | An unexpected failure inside `vid`                                                 |
+| `CONFLICT`          | 73          | An output already exists, or two inputs would be written to the same output        |
+| `IO_ERROR`          | 74          | A filesystem operation failed for another reason, such as a full disk              |
+| `PERMISSION_DENIED` | 77          | The filesystem refused to read or write a path                                     |
+| `TOOL_FAILED`       | 1           | `ffmpeg` exited unsuccessfully or produced an empty output                         |
+
+Every error document has `code`, `message`, `retryable`, and `details`; `suggestion` appears when a corrective action is known.
 
 ## Subtitle handling modes
 

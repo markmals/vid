@@ -64,7 +64,8 @@ struct EncodeCommand: AsyncParsableCommand {
         }
     }
 
-    /// Encodes each discovered input, skipping sources already in HEVC when requested.
+    /// Encodes each discovered input, skipping sources already in HEVC when
+    /// requested, and reports the files changed.
     ///
     /// - Throws: Any error raised while discovering inputs, probing, or processing files.
     mutating func run() async throws {
@@ -77,22 +78,25 @@ struct EncodeCommand: AsyncParsableCommand {
             subtitleHandling: subtitles.handling,
         )
         let plan = EncodePlan(settings: settings)
-        let processor = MediaProcessor()
-        let outputPolicy = try output.makeOutputPolicy()
+        let runner = MediaCommandRunner(outputPolicy: output.makeOutputPolicy())
+        let files = try input.files()
+        try runner.outputPolicy.validateDistinctDestinations(
+            for: files,
+            outputFilenameSuffix: plan.outputFilenameSuffix
+        )
 
-        for file in try input.files() {
-            let probe = shouldSkipHEVCInputs ? try await MediaProber().probe(file) : nil
+        let skipsHEVCInputs = shouldSkipHEVCInputs
+        let report = try await runner.run(files) { file, progress in
+            let probe = skipsHEVCInputs ? try await MediaProber().probe(file) : nil
             if probe?.firstVideoStream?.codecName == "hevc" {
-                print("Skipping \(file.path); video is already HEVC")
-                continue
+                return MediaItemReport(
+                    skipping: file,
+                    reason: "The primary video stream is already HEVC."
+                )
             }
-
-            _ = try await processor.process(
-                file,
-                outputPolicy: outputPolicy,
-                plan: plan,
-                probe: probe,
-            )
+            let changes = try await runner.apply(plan, to: file, probe: probe, progress: progress)
+            return runner.report(file, changes: changes)
         }
+        try JSONOutput.write(report)
     }
 }

@@ -18,28 +18,31 @@ struct ConvertCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Target video codec: h264 or h265.")
     var videoCodec: ConversionVideoCodecArgument = .h265
 
+    /// Converts each discovered input and reports the files changed.
+    ///
+    /// - Throws: Any error raised while discovering inputs or converting a file.
     mutating func run() async throws {
         let converter = MediaConverter()
-        let outputPolicy = OutputPolicy(
-            outputDirectory: nil,
-            shouldOverwriteExistingOutput: true,
-            shouldRemoveSource: false,
-            shouldReplaceInput: true
+        let runner = MediaCommandRunner(
+            outputPolicy: OutputPolicy(
+                outputDirectory: nil,
+                shouldOverwriteExistingOutput: true,
+                shouldRemoveSource: false,
+                shouldReplaceInput: true
+            )
         )
-        let files = try converter.inputs(at: path, outputPolicy: outputPolicy)
-        let progressReporter = TerminalConversionProgressReporter()
-        await progressReporter.reportBatch(processed: 0, total: files.count)
-
-        for (index, file) in files.enumerated() {
-            _ = try await converter.convert(
+        let codec = videoCodec.codec
+        let files = try converter.inputs(at: path, outputPolicy: runner.outputPolicy)
+        let report = try await runner.run(files) { file, progress in
+            let changes = try await converter.convert(
                 file,
-                videoCodec: videoCodec.codec,
-                outputPolicy: outputPolicy
-            ) { fraction in
-                await progressReporter.reportFile(file, fraction: fraction)
-            }
-            await progressReporter.reportBatch(processed: index + 1, total: files.count)
+                videoCodec: codec,
+                outputPolicy: runner.outputPolicy,
+                progress: progress
+            )
+            return runner.report(file, changes: changes)
         }
+        try JSONOutput.write(report)
     }
 }
 

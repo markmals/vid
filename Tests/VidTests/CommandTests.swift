@@ -157,21 +157,31 @@ struct CommandTests {
             video.path,
             directory.appendingPathComponent("missing.srt").path,
         ])
-        await #expect(throws: MediaDiscoveryError.self) {
+        let interruption = await #expect(throws: BatchInterruption.self) {
             try await missingSubtitle.run()
         }
+        #expect(interruption?.underlying is MediaDiscoveryError)
 
-        var sameFile = try AddSubtitleCommand.parse([video.path, video.path])
-        await #expect(throws: ValidationError.self) {
-            try await sameFile.run()
+        expectValidationFailure {
+            _ = try AddSubtitleCommand.parse([video.path, video.path])
         }
+        expectValidationFailure {
+            _ = try AddMatchingSubtitlesCommand.parse([
+                video.path,
+                "--subtitle-extension", "...",
+            ])
+        }
+    }
+}
 
-        var emptyExtension = try AddMatchingSubtitlesCommand.parse([
-            video.path,
-            "--subtitle-extension", "...",
-        ])
-        await #expect(throws: ValidationError.self) {
-            try await emptyExtension.run()
-        }
+func expectValidationFailure(
+    sourceLocation: SourceLocation = #_sourceLocation,
+    _ parse: () throws -> Void
+) {
+    do {
+        try parse()
+        Issue.record("Parsing should fail validation", sourceLocation: sourceLocation)
+    } catch {
+        #expect(Vid.exitCode(for: error) == .validationFailure, sourceLocation: sourceLocation)
     }
 }

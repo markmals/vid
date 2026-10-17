@@ -16,22 +16,12 @@ struct RepairCommand: AsyncParsableCommand {
     /// Output destination and disposition options shared across media commands.
     @OptionGroup var output: MediaOutputOptions
 
-    /// Repairs each discovered input by re-encoding it to H.264/AAC MP4.
+    /// Repairs each discovered input by re-encoding it to H.264/AAC MP4 and
+    /// reports the files changed.
     ///
-    /// - Throws: Any error thrown while building the output policy, discovering
-    ///   inputs, or processing a file. Each processed file is written to disk
-    ///   according to the resolved output policy.
+    /// - Throws: Any error thrown while discovering inputs or processing a file.
     mutating func run() async throws {
-        let processor = MediaProcessor()
-        let outputPolicy = try output.makeOutputPolicy()
-        let plan = RepairPlan()
-
-        for file in try input.files() {
-            _ = try await processor.process(
-                file,
-                outputPolicy: outputPolicy,
-                plan: plan,
-            )
-        }
+        let runner = MediaCommandRunner(outputPolicy: output.makeOutputPolicy())
+        try JSONOutput.write(await runner.run(input.files(), plan: RepairPlan()))
     }
 }

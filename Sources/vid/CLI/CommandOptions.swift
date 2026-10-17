@@ -7,7 +7,7 @@ import MediaProcessing
 struct MediaInputOptions: ParsableArguments {
     /// The media files or directories supplied as positional arguments.
     @Argument(help: "One or more media files or directories.")
-    var paths: [String] = []
+    var paths: [String]
 
     /// Whether supplied directories are searched recursively for media files.
     @Flag(
@@ -19,13 +19,9 @@ struct MediaInputOptions: ParsableArguments {
     ///
     /// - Returns: Every discovered media file, descending into directories when
     ///   ``includesSubdirectories`` is set.
-    /// - Throws: `ValidationError` when no paths are supplied, along with any error
-    ///   raised while discovering files on disk.
+    /// - Throws: Any error raised while discovering files on disk.
     func files() throws -> [URL] {
-        guard !paths.isEmpty else {
-            throw ValidationError("Provide at least one media file or directory.")
-        }
-        return try InputDiscovery().mediaFiles(at: paths, recursive: includesSubdirectories)
+        try InputDiscovery().mediaFiles(at: paths, recursive: includesSubdirectories)
     }
 }
 
@@ -53,16 +49,18 @@ struct MediaOutputOptions: ParsableArguments {
         help: "Replace existing output and extracted subtitle files.")
     var shouldOverwriteExistingOutput = false
 
-    /// Builds the output policy that governs file placement and source cleanup.
+    /// Rejects option combinations that cannot be satisfied together.
     ///
-    /// - Returns: An ``OutputPolicy`` derived from the supplied output arguments.
     /// - Throws: `ValidationError` when `--replace` is combined with `--output-directory`.
-    func makeOutputPolicy() throws -> OutputPolicy {
+    func validate() throws {
         if shouldReplaceInput, outputDirectory != nil {
             throw ValidationError("--replace cannot be combined with --output-directory.")
         }
+    }
 
-        return OutputPolicy(
+    /// Builds the output policy that governs file placement and source cleanup.
+    func makeOutputPolicy() -> OutputPolicy {
+        OutputPolicy(
             outputDirectory: outputDirectory.map { FilePathResolver.resolvedURL(for: $0) },
             shouldOverwriteExistingOutput: shouldOverwriteExistingOutput,
             shouldRemoveSource: shouldRemoveSource,

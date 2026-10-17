@@ -10,9 +10,8 @@ import Testing
 struct CommandOptionsTests {
     @Test("Input options require paths and discover parsed inputs")
     func inputOptions() throws {
-        let empty = try MediaInputOptions.parse([])
-        #expect(throws: ValidationError.self) {
-            try empty.files()
+        expectValidationFailure {
+            _ = try MediaInputOptions.parse([])
         }
 
         let directory = try makeTemporaryDirectory()
@@ -34,22 +33,21 @@ struct CommandOptionsTests {
             "--remove-source",
             "--overwrite",
         ])
-        let policy = try options.makeOutputPolicy()
+        let policy = options.makeOutputPolicy()
 
         #expect(policy.outputDirectory == directory.standardizedFileURL)
         #expect(policy.shouldRemoveSource)
         #expect(policy.shouldOverwriteExistingOutput)
         #expect(!policy.shouldReplaceInput)
 
-        let conflicting = try MediaOutputOptions.parse([
-            "--replace", "--output-directory", directory.path,
-        ])
-        #expect(throws: ValidationError.self) {
-            try conflicting.makeOutputPolicy()
+        expectValidationFailure {
+            _ = try MediaOutputOptions.parse([
+                "--replace", "--output-directory", directory.path,
+            ])
         }
 
         let replacement = try MediaOutputOptions.parse(["--replace"])
-        #expect(try replacement.makeOutputPolicy().shouldReplaceInput)
+        #expect(replacement.makeOutputPolicy().shouldReplaceInput)
     }
 
     @Test("CLI codec values map to domain settings")

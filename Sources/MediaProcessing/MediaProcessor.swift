@@ -83,9 +83,9 @@ public struct MediaProcessor: Sendable {
 
     /// Processes one input through a staged FFmpeg transaction.
     ///
-    /// The method prints processing and creation messages to standard output.
-    /// It commits the main output and extracted subtitle sidecars only after all
-    /// FFmpeg work succeeds, and rolls staged work back after a failure.
+    /// The method commits the main output and extracted subtitle sidecars only
+    /// after all FFmpeg work succeeds, and rolls staged work back after a
+    /// failure. It writes nothing to standard output.
     ///
     /// - Parameters:
     ///   - input: The source media file.
@@ -107,7 +107,6 @@ public struct MediaProcessor: Sendable {
         temporaryDirectoryRoot: URL = FileManager.default.temporaryDirectory,
         progress: @escaping @Sendable (_ fraction: Double) async -> Void = { _ in },
     ) async throws -> MediaFileChanges {
-        print("Processing \(input.path)")
         let probe = try await probe(input, suppliedProbe)
         let output = try OutputTransaction(
             sourceURL: input,
@@ -156,11 +155,6 @@ public struct MediaProcessor: Sendable {
             }
             output.discardTemporaryOutput()
             throw error
-        }
-
-        print("Created \(output.finalURL.path)")
-        for sidecar in sidecars {
-            print("Extracted \(sidecar.finalURL.path)")
         }
         return changes
     }
