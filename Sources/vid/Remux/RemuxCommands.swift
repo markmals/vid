@@ -60,6 +60,10 @@ struct RemuxCommand: AsyncParsableCommand {
     }
 }
 
+extension RemuxCommand: DescribedCommand {
+    static var contract: CommandContract { .mediaCommand() }
+}
+
 /// The `tag` command, which creates an Apple-compatible MP4 without re-encoding video.
 struct TagCommand: AsyncParsableCommand {
     /// The Argument Parser configuration describing the `tag` subcommand.
@@ -117,4 +121,8 @@ struct TagCommand: AsyncParsableCommand {
         let runner = MediaCommandRunner(output)
         try JSONOutput.write(await runner.run(input.files(), plan: plan))
     }
+}
+
+extension TagCommand: DescribedCommand {
+    static var contract: CommandContract { .mediaCommand() }
 }

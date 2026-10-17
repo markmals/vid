@@ -12,6 +12,11 @@ struct Vid: AsyncParsableCommand {
             Every command writes one JSON document to standard output when it \
             succeeds. Progress, FFmpeg warnings, and failures go to standard error; \
             a failure ends with a JSON error document and a nonzero exit status.
+
+            Run `vid schema` for a JSON list of commands and error codes, and \
+            `vid schema <command>` for one command's arguments, effects, and \
+            output. Commands that change files accept --dry-run to report their \
+            effects first; `vid inspect` reads back a file's streams afterward.
             """,
         version: "0.1.0",
         subcommands: [
@@ -22,6 +27,7 @@ struct Vid: AsyncParsableCommand {
             RepairCommand.self,
             SubtitlesCommand.self,
             InspectCommand.self,
+            SchemaCommand.self,
         ],
     )
 

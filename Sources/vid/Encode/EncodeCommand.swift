@@ -110,3 +110,7 @@ struct EncodeCommand: AsyncParsableCommand {
         try JSONOutput.write(report)
     }
 }
+
+extension EncodeCommand: DescribedCommand {
+    static var contract: CommandContract { .mediaCommand() }
+}

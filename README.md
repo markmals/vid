@@ -27,6 +27,7 @@ vid repair
 vid subtitles add
 vid subtitles add-matching
 vid inspect
+vid schema
 ```
 
 | Command                      | Accepts files                   | Accepts directories | Purpose                                                                        |
@@ -39,8 +40,28 @@ vid inspect
 | `vid subtitles add`          | One video and one subtitle file | No                  | Add one external text subtitle track                                           |
 | `vid subtitles add-matching` | Yes, one or more                | Yes                 | Add same-named subtitle files to multiple videos                               |
 | `vid inspect`                | Yes, one or more                | Yes                 | Report the streams in media files without changing them                        |
+| `vid schema`                 | No                              | No                  | Describe commands, arguments, effects, output, and error codes as JSON         |
 
 `vid subtitles` is only a command group; use either `subtitles add` or `subtitles add-matching` beneath it.
+
+## Using vid from scripts and agents
+
+`vid` describes itself, so a script or coding agent can use it without prior knowledge:
+
+1. **Discover.** `vid schema` lists every command with whether it changes files, every error code with its exit status, and the output conventions described in [Results, progress, and errors](#results-progress-and-errors).
+2. **Inspect.** `vid schema remux` (or `vid schema subtitles add`) describes one command: its arguments, options with defaults and allowed values, the options that delete or replace files, whether it supports `--dry-run`, and an example of its output.
+3. **Preview.** Add `--dry-run` to see which files a run would create, replace, and remove.
+4. **Run.** Standard output carries one JSON result; on failure, standard error ends with a JSON error document.
+5. **Verify.** `vid inspect <output>` reports the streams of the file a run produced.
+
+```sh
+vid schema tag
+vid tag ~/Media/Movies --recursive --replace --dry-run
+vid tag ~/Media/Movies --recursive --replace | jq -r '.items[].output'
+vid inspect ~/Media/Movies --recursive
+```
+
+`vid` never prompts for input, so it is safe to run unattended. Destructive effects require an explicit flag on every command.
 
 ## Passing files and directories
 
@@ -173,7 +194,7 @@ When a batch stops partway, `items` lists the inputs that already completed (the
 | `PERMISSION_DENIED` | 77          | The filesystem refused to read or write a path                                     |
 | `TOOL_FAILED`       | 1           | `ffmpeg` exited unsuccessfully or produced an empty output                         |
 
-Every error document has `code`, `message`, `retryable`, and `details`; `suggestion` appears when a corrective action is known.
+Every error document has `code`, `message`, `retryable`, and `details`; `suggestion` appears when a corrective action is known. `vid schema` lists the same codes and exit statuses as JSON.
 
 ## Subtitle handling modes
 
@@ -407,7 +428,7 @@ vid inspect "$(vid tag Movie.mkv | jq -r '.items[0].output')"
 
 ## Getting command help
 
-The generated help is the authoritative option reference:
+The generated help and `vid schema` are the authoritative option references. Both come from the same argument definitions, so they always agree with what the parser accepts:
 
 ```sh
 vid --help
@@ -420,6 +441,8 @@ vid subtitles --help
 vid subtitles add --help
 vid subtitles add-matching --help
 vid inspect --help
+vid schema --help
+vid schema remux
 ```
 
 ## Build from source

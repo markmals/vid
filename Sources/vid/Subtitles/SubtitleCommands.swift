@@ -92,6 +92,12 @@ struct AddSubtitleCommand: AsyncParsableCommand {
     }
 }
 
+extension AddSubtitleCommand: DescribedCommand {
+    static var contract: CommandContract {
+        .mediaCommand(additionalDestructiveOptions: ["--remove-subtitle"])
+    }
+}
+
 /// Embeds same-named external subtitle files into multiple videos in one pass.
 struct AddMatchingSubtitlesCommand: AsyncParsableCommand {
     /// Declares the `add-matching` subcommand that batch-embeds subtitle tracks.
@@ -174,6 +180,12 @@ struct AddMatchingSubtitlesCommand: AsyncParsableCommand {
             return try await embedding.add(subtitle, to: video, progress: progress)
         }
         try JSONOutput.write(report)
+    }
+}
+
+extension AddMatchingSubtitlesCommand: DescribedCommand {
+    static var contract: CommandContract {
+        .mediaCommand(additionalDestructiveOptions: ["--remove-subtitle"])
     }
 }
 

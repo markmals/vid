@@ -63,6 +63,10 @@ struct ConvertCommand: AsyncParsableCommand {
     }
 }
 
+extension ConvertCommand: DescribedCommand {
+    static var contract: CommandContract { .mediaCommand() }
+}
+
 enum ConversionVideoCodecArgument: String, CaseIterable, ExpressibleByArgument {
     case h264
     case h265

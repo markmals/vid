@@ -35,3 +35,7 @@ struct RepairCommand: AsyncParsableCommand {
         try JSONOutput.write(await runner.run(input.files(), plan: RepairPlan()))
     }
 }
+
+extension RepairCommand: DescribedCommand {
+    static var contract: CommandContract { .mediaCommand() }
+}

@@ -7,7 +7,10 @@ import MediaProcessing
 
 /// A failure described for agents: its category, what went wrong, the paths or
 /// tools involved, and a corrective action when one is reliably known.
-struct CommandFailure: Encodable, Sendable {
+///
+/// A command can throw one directly when it knows more than a generic error
+/// would convey.
+struct CommandFailure: Error, Encodable, Sendable {
     let code: ErrorCode
     let message: String
     let retryable: Bool
@@ -37,6 +40,8 @@ extension CommandFailure {
     ///     whose usage an invalid-argument failure refers to.
     init(describing error: any Error, arguments: [String]) {
         switch error {
+        case let failure as CommandFailure:
+            self = failure
         case let error as MediaDiscoveryError:
             self.init(error)
         case let error as MediaProcessingError:
@@ -149,6 +154,7 @@ extension CommandFailure {
         }
 
         let command = CommandReference.matching(arguments)
+        let schemaCommand = (["vid", "schema"] + command.path.dropFirst()).joined(separator: " ")
         self.init(
             code: .invalidArgument,
             message: Vid.message(for: error),
@@ -156,7 +162,7 @@ extension CommandFailure {
                 "command": command.name,
                 "usage": Vid.usageString(for: command.type),
             ],
-            suggestion: "Run '\(command.name) --help' for arguments and examples."
+            suggestion: "Run '\(schemaCommand)' for the accepted arguments and their values."
         )
     }
 }

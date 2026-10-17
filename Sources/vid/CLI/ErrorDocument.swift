@@ -5,7 +5,7 @@ import Foundation
 /// When a batch stopped partway, the document also lists the results that
 /// were completed before the failure, the input that failed, and the inputs
 /// that were never attempted.
-struct ErrorDocument: Encodable {
+struct ErrorDocument: Encodable, Sendable {
     let error: CommandFailure
     let items: (any Encodable & Sendable)?
     let failedInput: String?

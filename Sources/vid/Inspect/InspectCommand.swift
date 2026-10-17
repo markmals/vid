@@ -35,3 +35,7 @@ struct InspectCommand: AsyncParsableCommand {
         try JSONOutput.write(InspectReport(items: items))
     }
 }
+
+extension InspectCommand: DescribedCommand {
+    static var contract: CommandContract { .readOnly(output: .inspectReport) }
+}

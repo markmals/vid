@@ -25,12 +25,20 @@ struct CommandReference {
     static func matching(_ arguments: [String]) -> CommandReference {
         var command = root
         for argument in arguments {
-            guard let subcommand = command.subcommands.first(where: { $0.path.last == argument })
-            else {
+            guard let subcommand = command.subcommand(named: argument) else {
                 break
             }
             command = subcommand
         }
         return command
+    }
+
+    /// The command reached by following exactly `names` from the root, if any.
+    static func named(_ names: [String]) -> CommandReference? {
+        names.reduce(Optional(root)) { command, name in command?.subcommand(named: name) }
+    }
+
+    private func subcommand(named name: String) -> CommandReference? {
+        subcommands.first { $0.path.last == name }
     }
 }
