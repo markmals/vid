@@ -138,7 +138,7 @@ struct FilesystemTests {
         discarded.discardTemporaryOutput()
     }
 
-    @Test("A batch is rejected when two inputs share an output")
+    @Test("A batch is rejected when an output collides with another output or input")
     func distinctDestinations() throws {
         let library = URL(fileURLWithPath: "/media")
         let sameDirectory = [
@@ -153,6 +153,10 @@ struct FilesystemTests {
             library.appendingPathComponent("movie.mkv"),
             library.appendingPathComponent("movie.mp4"),
         ]
+        let unrelated = [
+            library.appendingPathComponent("movie.mkv"),
+            library.appendingPathComponent("other.mp4"),
+        ]
 
         #expect(throws: MediaProcessingError.self) {
             try outputPolicy().validateDistinctDestinations(
@@ -164,11 +168,15 @@ struct FilesystemTests {
             try outputPolicy(directory: library).validateDistinctDestinations(
                 for: separateDirectories, outputFilenameSuffix: "remuxed")
         }
-        try outputPolicy().validateDistinctDestinations(
-            for: mp4AndContainer, outputFilenameSuffix: "remuxed")
+        #expect(throws: MediaProcessingError.self) {
+            try outputPolicy(overwrite: true).validateDistinctDestinations(
+                for: mp4AndContainer, outputFilenameSuffix: "remuxed")
+        }
         #expect(throws: MediaProcessingError.self) {
             try outputPolicy(replaceInput: true).validateDistinctDestinations(
                 for: mp4AndContainer, outputFilenameSuffix: "remuxed")
         }
+        try outputPolicy(replaceInput: true).validateDistinctDestinations(
+            for: unrelated, outputFilenameSuffix: "remuxed")
     }
 }

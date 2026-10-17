@@ -87,7 +87,7 @@ When scanning directories, `vid` recognizes these extensions:
 3gp avi flv m2ts m4v mkv mov mp4 mpeg mpg mts ts webm wmv
 ```
 
-An explicitly supplied file is ignored unless its extension is in that list. Duplicate paths are processed once, and batches run sequentially in deterministic path order. Before any file is processed, a batch is rejected with `CONFLICT` when two inputs would be written to the same output. Processing stops at the first error; see [Results, progress, and errors](#results-progress-and-errors) for how a partial batch is reported.
+An explicitly supplied file is ignored unless its extension is in that list. Duplicate paths are processed once, and batches run sequentially in deterministic path order. Before any file is processed, a batch is rejected with `CONFLICT` when two inputs would be written to the same output, or when an output would overwrite another input of the same batch. Processing stops at the first error; see [Results, progress, and errors](#results-progress-and-errors) for how a partial batch is reported.
 
 ## Output and source-file behavior
 

@@ -78,7 +78,7 @@ extension CommandFailure {
     private init(_ error: MediaProcessingError) {
         let message = error.localizedDescription
         switch error {
-        case .duplicateDestination(let path):
+        case .destinationIsInput(let path), .duplicateDestination(let path):
             self.init(code: .conflict, message: message, details: ["path": path])
         case .emptyOutput(let path):
             self.init(code: .toolFailed, message: message, details: ["path": path])

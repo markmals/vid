@@ -78,19 +78,29 @@ public struct OutputPolicy: Sendable {
         }
     }
 
-    /// Verifies that no two inputs would be written to the same output.
+    /// Verifies that no output in a batch collides with another input's output
+    /// or with another input.
+    ///
+    /// Batches run in order, so an output written over a later input would
+    /// destroy that input before its turn.
     ///
     /// - Throws: ``MediaProcessingError/duplicateDestination(path:)`` naming
-    ///   the first output claimed by more than one input.
+    ///   the first output claimed by more than one input, or
+    ///   ``MediaProcessingError/destinationIsInput(path:)`` naming the first
+    ///   output that is also a different input.
     public func validateDistinctDestinations(
         for inputs: [URL],
         outputFilenameSuffix: String
     ) throws {
+        let inputPaths = Set(inputs.map(\.standardizedFileURL.path))
         var destinations = Set<String>()
         for input in inputs {
             let destination = destination(for: input, outputFilenameSuffix: outputFilenameSuffix)
             guard destinations.insert(destination.path).inserted else {
                 throw MediaProcessingError.duplicateDestination(path: destination.path)
+            }
+            if destination != input.standardizedFileURL, inputPaths.contains(destination.path) {
+                throw MediaProcessingError.destinationIsInput(path: destination.path)
             }
         }
     }
