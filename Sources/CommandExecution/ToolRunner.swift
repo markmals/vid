@@ -13,9 +13,10 @@ public protocol CommandOutputCapturing: Sendable {
     func captureOutput(of tool: String, arguments: [String]) async throws -> String
 }
 
-/// Streams external command output to the current terminal.
+/// Streams external command output as diagnostics.
 public protocol CommandOutputStreaming: Sendable {
-    /// Runs a command with standard output and standard error attached to the terminal.
+    /// Runs a command with its standard output and standard error forwarded to
+    /// this process's standard error.
     func streamOutput(of tool: String, arguments: [String]) async throws
 }
 
@@ -37,7 +38,10 @@ public protocol CommandRunning:
 {}
 
 /// Runs external command-line tools as subprocesses, either capturing their
-/// output or streaming it to the current terminal.
+/// output or streaming it as diagnostics.
+///
+/// The runner never writes to this process's standard output, which remains
+/// available for a caller's own results.
 public struct ToolRunner: CommandRunning {
     /// Full executable paths used in place of `PATH` lookup, keyed by tool name.
     private let executablePaths: [String: String]
@@ -59,18 +63,22 @@ public struct ToolRunner: CommandRunning {
     ///   - arguments: The command-line arguments passed to the tool.
     /// - Returns: The captured standard output, or the empty string if the tool
     ///   produced none.
-    /// - Throws: ``CommandExecutionError`` if the tool exits unsuccessfully.
+    /// - Throws: ``ExecutableNotFoundError`` if the tool cannot be launched, or
+    ///   ``CommandExecutionError`` if the tool exits unsuccessfully.
     public func captureOutput(of tool: String, arguments: [String]) async throws -> String {
-        let execution = try await Subprocess.run(
-            executable(for: tool),
-            arguments: Arguments(arguments),
-            output: .string(limit: 4 * 1_024 * 1_024),
-            error: .string(limit: 1_024 * 1_024),
-        )
+        let execution = try await launching(tool) {
+            try await Subprocess.run(
+                executable(for: tool),
+                arguments: Arguments(arguments),
+                output: .string(limit: 4 * 1_024 * 1_024),
+                error: .string(limit: 1_024 * 1_024),
+            )
+        }
 
         guard execution.terminationStatus.isSuccess else {
             throw CommandExecutionError(
                 tool: tool,
+                arguments: arguments,
                 status: execution.terminationStatus.description,
                 diagnostic: execution.standardError?.trimmingCharacters(in: .whitespacesAndNewlines),
             )
@@ -80,28 +88,30 @@ public struct ToolRunner: CommandRunning {
         return execution.standardOutput!
     }
 
-    /// Runs a tool to completion, streaming its output directly to the terminal.
+    /// Runs a tool to completion, forwarding all of its output to standard error.
     ///
-    /// Prints a shell-style preview of the command, then spawns `tool` as a
-    /// subprocess whose standard output and standard error are inherited from
-    /// the current process, so its progress is visible live to the user.
+    /// The subprocess's standard output and standard error are both written
+    /// to this process's standard error, so the tool's messages stay visible
+    /// without mixing into standard output.
     /// - Parameters:
     ///   - tool: The name of the executable to locate on `PATH` and run.
     ///   - arguments: The command-line arguments passed to the tool.
-    /// - Throws: ``CommandExecutionError`` if the tool exits unsuccessfully.
+    /// - Throws: ``ExecutableNotFoundError`` if the tool cannot be launched, or
+    ///   ``CommandExecutionError`` if the tool exits unsuccessfully.
     public func streamOutput(of tool: String, arguments: [String]) async throws {
-        print(CommandPreview.render(tool: tool, arguments: arguments))
-
-        let execution = try await Subprocess.run(
-            executable(for: tool),
-            arguments: Arguments(arguments),
-            output: .currentStandardOutput,
-            error: .currentStandardError,
-        )
+        let execution = try await launching(tool) {
+            try await Subprocess.run(
+                executable(for: tool),
+                arguments: Arguments(arguments),
+                output: .currentStandardError,
+                error: .currentStandardError,
+            )
+        }
 
         guard execution.terminationStatus.isSuccess else {
             throw CommandExecutionError(
                 tool: tool,
+                arguments: arguments,
                 status: execution.terminationStatus.description,
                 diagnostic: nil,
             )
@@ -110,37 +120,50 @@ public struct ToolRunner: CommandRunning {
 
     /// Runs a tool and forwards its standard output one line at a time.
     ///
-    /// Standard error remains attached to the current terminal.
+    /// The subprocess's standard error is written to this process's standard error.
     /// - Parameters:
     ///   - tool: The name of the executable to locate on `PATH` and run.
     ///   - arguments: The command-line arguments passed to the tool.
     ///   - onStandardOutputLine: An asynchronous observer for each output line.
-    /// - Throws: ``CommandExecutionError`` if the tool exits unsuccessfully.
+    /// - Throws: ``ExecutableNotFoundError`` if the tool cannot be launched, or
+    ///   ``CommandExecutionError`` if the tool exits unsuccessfully.
     public func streamLines(
         of tool: String,
         arguments: [String],
         onStandardOutputLine: @escaping @Sendable (_ line: String) async -> Void
     ) async throws {
-        print(CommandPreview.render(tool: tool, arguments: arguments))
-
-        let execution = try await Subprocess.run(
-            executable(for: tool),
-            arguments: Arguments(arguments),
-            input: .none,
-            output: .sequence,
-            error: .currentStandardError
-        ) { execution in
-            for try await line in execution.standardOutput.strings() {
-                await onStandardOutputLine(line)
+        let execution = try await launching(tool) {
+            try await Subprocess.run(
+                executable(for: tool),
+                arguments: Arguments(arguments),
+                input: .none,
+                output: .sequence,
+                error: .currentStandardError
+            ) { execution in
+                for try await line in execution.standardOutput.strings() {
+                    await onStandardOutputLine(line)
+                }
             }
         }
 
         guard execution.terminationStatus.isSuccess else {
             throw CommandExecutionError(
                 tool: tool,
+                arguments: arguments,
                 status: execution.terminationStatus.description,
                 diagnostic: nil
             )
+        }
+    }
+
+    private func launching<Execution>(
+        _ tool: String,
+        _ launch: () async throws -> Execution
+    ) async throws -> Execution {
+        do {
+            return try await launch()
+        } catch let error as SubprocessError where error.code == .executableNotFound {
+            throw ExecutableNotFoundError(tool: tool)
         }
     }
 
@@ -149,19 +172,5 @@ public struct ToolRunner: CommandRunning {
             return .name(tool)
         }
         return .path(FilePath(path))
-    }
-}
-
-private enum CommandPreview {
-    static func render(tool: String, arguments: [String]) -> String {
-        ([tool] + arguments).map(quote).joined(separator: " ")
-    }
-
-    private static func quote(_ argument: String) -> String {
-        guard argument.contains(where: { $0.isWhitespace || "'\"\\$".contains($0) }) else {
-            return argument
-        }
-
-        return "'\(argument.replacingOccurrences(of: "'", with: "'\\''"))'"
     }
 }

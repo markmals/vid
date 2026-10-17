@@ -2,9 +2,7 @@
 
 Execute authored FFmpeg argument arrays with replaceable process execution.
 
-`FFmpegRunner` supports terminal-attached execution and `-progress` parsing.
-The module deliberately does not decide codecs, streams, output paths, or
-transaction behavior.
+`FFmpegRunner` runs FFmpeg with or without `-progress` parsing. It limits FFmpeg's own logging to warnings and errors, which go to standard error. The module deliberately does not decide codecs, streams, output paths, or transaction behavior.
 
 ```swift
 import FFmpeg
@@ -15,9 +13,7 @@ try await runner.run(arguments: [
 ])
 ```
 
-Inject any `FFmpegRunning` implementation into higher-level processing code.
-`FFmpegRunner` itself accepts a `CommandRunning` implementation from the
-`CommandExecution` product.
+Inject any `FFmpegRunning` implementation into higher-level processing code. `FFmpegRunner` itself accepts a `CommandRunning` implementation from the `CommandExecution` product.
 
 ## Topics
 

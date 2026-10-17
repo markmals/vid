@@ -2,7 +2,7 @@ import CommandExecution
 
 /// Executes FFmpeg argument arrays, with optional machine-readable progress.
 public protocol FFmpegRunning: Sendable {
-    /// Runs FFmpeg with output attached to the current terminal.
+    /// Runs FFmpeg with its diagnostics forwarded to standard error.
     func run(arguments: [String]) async throws
 
     /// Runs FFmpeg and reports completion fractions.
@@ -19,6 +19,9 @@ public protocol FFmpegRunning: Sendable {
 }
 
 /// An FFmpeg executor backed by a replaceable command runner.
+///
+/// Every invocation limits FFmpeg's own logging to warnings and errors, which
+/// reach standard error. Standard output stays free for the caller's results.
 public struct FFmpegRunner: FFmpegRunning {
     private let commandRunner: any CommandRunning
 
@@ -28,9 +31,12 @@ public struct FFmpegRunner: FFmpegRunning {
         self.commandRunner = commandRunner
     }
 
-    /// Runs FFmpeg with output attached to the current terminal.
+    /// Runs FFmpeg with its warnings and errors forwarded to standard error.
     public func run(arguments: [String]) async throws {
-        try await commandRunner.streamOutput(of: "ffmpeg", arguments: arguments)
+        try await commandRunner.streamOutput(
+            of: "ffmpeg",
+            arguments: Self.logArguments + arguments
+        )
     }
 
     /// Runs FFmpeg while decoding its `-progress` output.
@@ -39,7 +45,8 @@ public struct FFmpegRunner: FFmpegRunning {
         durationSeconds: Double?,
         onProgress: @escaping @Sendable (_ fraction: Double) async -> Void
     ) async throws {
-        let progressArguments = ["-progress", "pipe:1", "-nostats"] + arguments
+        let progressArguments =
+            Self.logArguments + ["-progress", "pipe:1", "-nostats"] + arguments
         await onProgress(0)
         try await commandRunner.streamLines(
             of: "ffmpeg",
@@ -57,6 +64,8 @@ public struct FFmpegRunner: FFmpegRunning {
         }
         await onProgress(1)
     }
+
+    private static let logArguments = ["-loglevel", "warning"]
 
     private static func progressFraction(
         line: String,

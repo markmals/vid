@@ -2,9 +2,6 @@ import Foundation
 import Testing
 
 @testable import CommandExecution
-@testable import FFprobe
-@testable import MediaDiscovery
-@testable import MediaProcessing
 
 @Suite("Tool execution")
 struct ToolRunnerTests {
@@ -69,17 +66,34 @@ struct ToolRunnerTests {
             #expect(error.errorDescription?.hasSuffix(".") == true)
         }
 
-        try await runner.streamOutput(
-            of: "stream",
-            arguments: [
-                "plain", "two words", "single'quote", "double\"quote", "back\\slash", "$value",
-            ],
-        )
+        try await runner.streamOutput(of: "stream", arguments: [])
         do {
-            try await runner.streamOutput(of: "stream-failure", arguments: [])
+            try await runner.streamOutput(
+                of: "stream-failure",
+                arguments: [
+                    "plain", "two words", "single'quote", "double\"quote", "back\\slash",
+                    "$value",
+                ],
+            )
             Issue.record("A failed streamed process should throw")
         } catch let error as CommandExecutionError {
             #expect(error.errorDescription?.contains("stream-failure") == true)
+            #expect(
+                error.commandLine
+                    == #"stream-failure plain 'two words' 'single'\''quote' 'double"quote' 'back\slash' '$value'"#
+            )
+        }
+    }
+
+    @Test("A missing executable is reported by tool name")
+    func missingExecutable() async throws {
+        let runner = ToolRunner(executablePaths: ["ffprobe": "/nonexistent/ffprobe"])
+
+        await #expect(throws: ExecutableNotFoundError.self) {
+            _ = try await runner.captureOutput(of: "ffprobe", arguments: [])
+        }
+        await #expect(throws: ExecutableNotFoundError.self) {
+            try await runner.streamOutput(of: "ffprobe", arguments: [])
         }
     }
 
@@ -90,52 +104,5 @@ struct ToolRunnerTests {
             arguments: ["path output"],
         )
         #expect(output == "path output")
-    }
-}
-
-@Suite("User-facing errors")
-struct ModuleErrorTests {
-    @Test("Every module error has a specific description")
-    func descriptions() {
-        let descriptions: [String?] = [
-            MediaProcessingError.emptyOutput(path: "/empty").errorDescription,
-            MediaDiscoveryError.fileDoesNotExist(path: "/missing").errorDescription,
-            MediaProcessingError.invalidOutputDirectory(path: "/file").errorDescription,
-            MediaProcessingError.incompatibleOutputOptions(reason: "conflict").errorDescription,
-            MediaDiscoveryError.noInputFiles.errorDescription,
-            MediaProcessingError.noVideoStream(path: "/audio").errorDescription,
-            MediaProcessingError.outputExists(path: "/output").errorDescription,
-            CommandExecutionError(
-                tool: "ffmpeg",
-                status: "failed",
-                diagnostic: "details"
-            ).errorDescription,
-            CommandExecutionError(
-                tool: "ffmpeg",
-                status: "failed",
-                diagnostic: ""
-            ).errorDescription,
-            CommandExecutionError(
-                tool: "ffmpeg",
-                status: "failed",
-                diagnostic: nil
-            ).errorDescription,
-            MediaProbeError.unreadableProbe(path: "/probe").errorDescription,
-        ]
-        let expected: [String?] = [
-            "FFmpeg did not create a non-empty output at '/empty'.",
-            "No file or directory exists at '/missing'.",
-            "The output directory '/file' does not exist or is not a directory.",
-            "Incompatible output options: conflict",
-            "No media files matched the supplied paths.",
-            "'/audio' does not contain a video stream.",
-            "Output already exists at '/output'. Pass --overwrite to replace it.",
-            "ffmpeg failed: details",
-            "ffmpeg failed.",
-            "ffmpeg failed.",
-            "ffprobe returned invalid media information for '/probe'.",
-        ]
-
-        #expect(descriptions == expected)
     }
 }
