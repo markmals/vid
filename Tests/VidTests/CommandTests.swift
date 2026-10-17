@@ -39,7 +39,6 @@ struct CommandTests {
             var remux = try RemuxCommand.parse([
                 remuxInput.path,
                 "--subtitles", "none",
-                "--apple-compatible",
                 "--audio-codec", "aac",
                 "--audio-bitrate", "192k",
                 "--remove-source",

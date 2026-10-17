@@ -32,7 +32,7 @@ vid subtitles add-matching
 | ---------------------------- | ------------------------------- | ------------------- | ------------------------------------------------------------------------------ |
 | `vid convert`                | One file                        | Yes, recursively    | Convert a file or media library to Apple-compatible MP4                        |
 | `vid remux`                  | Yes, one or more                | Yes                 | Repackage media as MP4 without re-encoding video                               |
-| `vid tag`                    | Yes, one or more                | Yes                 | Create an Apple-compatible MP4 without re-encoding video                       |
+| `vid tag`                    | Yes, one or more                | Yes                 | Repackage media as MP4 with the codec tags Apple players require               |
 | `vid encode`                 | Yes, one or more                | Yes                 | Encode video as HEVC in an Apple-compatible MP4                                |
 | `vid repair`                 | Yes, one or more                | Yes                 | Deinterlace and encode problematic video as H.264/AAC                          |
 | `vid subtitles add`          | One video and one subtitle file | No                  | Add one external text subtitle track                                           |
@@ -218,7 +218,7 @@ Options specific to `convert`:
 
 ## `vid remux`
 
-Repackages the primary video stream, all audio streams, and selected subtitles into MP4. Video is always copied. Audio is copied by default but can be encoded as E-AC-3 or AAC.
+Repackages the primary video stream, all audio streams, and selected subtitles into a fast-start MP4. Video is always copied. Audio is copied by default but can be encoded as E-AC-3 or AAC. `remux` applies no Apple-specific codec tags; use [`vid tag`](#vid-tag) for files meant for QuickTime Player, Photos, Apple TV, or iOS.
 
 ```sh
 vid remux Movie.mkv
@@ -229,18 +229,23 @@ vid remux ~/Media/Incoming --recursive --output-directory ~/Media/Remuxed
 
 Options specific to `remux`:
 
-| Option                                       | Default | Behavior                                               |
-| -------------------------------------------- | ------- | ------------------------------------------------------ |
-| `--subtitles` (`text`, `extract`, or `none`) | `text`  | Select subtitle handling                               |
-| `--apple-compatible`                         | Off     | Apply HEVC and Dolby codec tags used by Apple software |
-| `--audio-codec` (`copy`, `eac3`, or `aac`)   | `copy`  | Select audio handling                                  |
-| `--audio-bitrate <bitrate>`                  | `320k`  | Set bitrate when encoding audio                        |
-
-Apple compatibility sets the HEVC video tag to `hvc1`, inserts HEVC access-unit delimiters, tags copied AC-3/E-AC-3 audio correctly, and enables MP4 fast start.
+| Option                                       | Default | Behavior                        |
+| -------------------------------------------- | ------- | ------------------------------- |
+| `--subtitles` (`text`, `extract`, or `none`) | `text`  | Select subtitle handling        |
+| `--audio-codec` (`copy`, `eac3`, or `aac`)   | `copy`  | Select audio handling           |
+| `--audio-bitrate <bitrate>`                  | `320k`  | Set bitrate when encoding audio |
 
 ## `vid tag`
 
-Creates an Apple-compatible MP4 while copying the video stream. This is the dedicated form of `vid remux --apple-compatible` and defaults to extracting bitmap subtitles.
+Use `vid tag` when a file should play in QuickTime Player, Photos, Apple TV, or iOS. It repackages each input as a fast-start MP4 exactly like `vid remux` (video is never re-encoded) and then applies the codec tags Apple software expects:
+
+| Stream                                  | What `tag` changes                                                       |
+| --------------------------------------- | ------------------------------------------------------------------------ |
+| HEVC video                              | Tags the track `hvc1` instead of `hev1` and inserts access-unit delimiters |
+| Copied AC-3 audio                       | Tags the track `ac-3`                                                    |
+| Copied E-AC-3 audio                     | Tags the track `ec-3`                                                    |
+| Audio encoded with `--audio-codec eac3` | Tags the track `ec-3`                                                    |
+| H.264 video, AAC audio                  | Nothing; Apple software already recognizes them                          |
 
 ```sh
 vid tag Movie.mkv
@@ -257,7 +262,7 @@ Options specific to `tag`:
 | `--audio-codec` (`copy`, `eac3`, or `aac`)   | `copy`    | Copy or encode audio            |
 | `--audio-bitrate <bitrate>`                  | `320k`    | Set bitrate when encoding audio |
 
-For HEVC input, `tag` applies `hvc1` and inserts access-unit delimiters. It also applies `ac-3` or `ec-3` tags to matching audio and enables MP4 fast start.
+> `vid tag` replaces `vid remux --apple-compatible`, which has been removed so that Apple tagging has exactly one name. Two defaults differ from the old flag: `tag` extracts bitmap subtitles (pass `--subtitles text` for the old `remux` behavior), and an MP4 input is written to `Movie.tagged.mp4` rather than `Movie.remuxed.mp4`.
 
 ## `vid encode`
 
