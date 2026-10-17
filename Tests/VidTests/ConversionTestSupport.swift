@@ -67,13 +67,13 @@ func conversionSettings(_ codec: ConversionVideoCodec) -> MediaConversionSetting
 }
 
 actor ConversionProgressRecorder {
-    private var events: [MediaConversionProgress] = []
+    private var fractionsByPath: [String: [Double]] = [:]
 
-    func record(_ event: MediaConversionProgress) {
-        events.append(event)
+    func record(_ file: URL, fraction: Double) {
+        fractionsByPath[file.path, default: []].append(fraction)
     }
 
-    func recordedEvents() -> [MediaConversionProgress] {
-        events
+    func fractions(for file: URL) -> [Double] {
+        fractionsByPath[file.path] ?? []
     }
 }

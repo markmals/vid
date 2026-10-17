@@ -29,7 +29,7 @@ struct MediaIntegrationTests {
     func remuxRealMedia() async throws {
         try await withRealMediaFixture { fixture in
             let processor = MediaProcessor()
-            let output = try await processor.process(
+            let changes = try await processor.process(
                 fixture.input,
                 outputPolicy: integrationOutputPolicy(),
                 plan: RemuxPlan(
@@ -41,9 +41,9 @@ struct MediaIntegrationTests {
                     ),
                 ),
             )
-            let probe = try await MediaProber().probe(output)
+            let probe = try await MediaProber().probe(changes.output)
 
-            #expect(output.lastPathComponent == "sample.mp4")
+            #expect(changes.output.lastPathComponent == "sample.mp4")
             #expect(probe.firstVideoStream?.codecName == "mpeg4")
             #expect(probe.audioStreams.map(\.codecName) == ["aac"])
             #expect(probe.textSubtitleStreams.map(\.codecName) == ["mov_text"])
@@ -55,7 +55,7 @@ struct MediaIntegrationTests {
     func encodeRealMedia() async throws {
         try await withRealMediaFixture { fixture in
             let processor = MediaProcessor()
-            let output = try await processor.process(
+            let changes = try await processor.process(
                 fixture.input,
                 outputPolicy: integrationOutputPolicy(),
                 plan: EncodePlan(
@@ -68,7 +68,7 @@ struct MediaIntegrationTests {
                         subtitleHandling: .none,
                     )),
             )
-            let probe = try await MediaProber().probe(output)
+            let probe = try await MediaProber().probe(changes.output)
 
             #expect(probe.firstVideoStream?.codecName == "hevc")
             #expect(probe.audioStreams.map(\.codecName) == ["aac"])
@@ -80,12 +80,12 @@ struct MediaIntegrationTests {
     func repairRealMedia() async throws {
         try await withRealMediaFixture { fixture in
             let processor = MediaProcessor()
-            let output = try await processor.process(
+            let changes = try await processor.process(
                 fixture.input,
                 outputPolicy: integrationOutputPolicy(),
                 plan: RepairPlan(),
             )
-            let probe = try await MediaProber().probe(output)
+            let probe = try await MediaProber().probe(changes.output)
 
             #expect(probe.firstVideoStream?.codecName == "h264")
             #expect(probe.audioStreams.map(\.codecName) == ["aac"])
@@ -97,7 +97,7 @@ struct MediaIntegrationTests {
     func addRealSubtitle() async throws {
         try await withRealMediaFixture { fixture in
             let processor = MediaProcessor()
-            let output = try await processor.process(
+            let changes = try await processor.process(
                 fixture.input,
                 outputPolicy: integrationOutputPolicy(),
                 plan: AddSubtitlePlan(
@@ -106,7 +106,7 @@ struct MediaIntegrationTests {
                     title: "French",
                 ),
             )
-            let probe = try await MediaProber().probe(output)
+            let probe = try await MediaProber().probe(changes.output)
 
             #expect(probe.textSubtitleStreams.map(\.codecName) == ["mov_text", "mov_text"])
             #expect(probe.textSubtitleStreams.map(\.language) == ["spa", "fra"])

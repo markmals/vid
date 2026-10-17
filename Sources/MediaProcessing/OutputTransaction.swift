@@ -1,33 +1,5 @@
 import Foundation
 
-/// The resolved output behavior for a media operation, derived from command
-/// options.
-public struct OutputPolicy: Sendable {
-    /// The directory the output should be written to, or `nil` to write beside
-    /// the source file.
-    public let outputDirectory: URL?
-    /// Whether an existing file at the destination may be overwritten.
-    public let shouldOverwriteExistingOutput: Bool
-    /// Whether the source file should be removed after a successful commit.
-    public let shouldRemoveSource: Bool
-    /// Whether an MP4 input should be replaced in place and any other source
-    /// container should be removed after the MP4 output is committed.
-    public let shouldReplaceInput: Bool
-
-    /// Creates a resolved media output policy.
-    public init(
-        outputDirectory: URL?,
-        shouldOverwriteExistingOutput: Bool,
-        shouldRemoveSource: Bool,
-        shouldReplaceInput: Bool
-    ) {
-        self.outputDirectory = outputDirectory
-        self.shouldOverwriteExistingOutput = shouldOverwriteExistingOutput
-        self.shouldRemoveSource = shouldRemoveSource
-        self.shouldReplaceInput = shouldReplaceInput
-    }
-}
-
 /// A staged filesystem transaction that writes a media operation's output to a
 /// temporary file and promotes it to its final location on commit.
 ///
@@ -47,7 +19,8 @@ public struct OutputTransaction: Sendable {
     private let backupURL: URL
     private let shouldRemoveSource: Bool
 
-    /// Resolves the final output and creates an isolated temporary directory.
+    /// Resolves and validates the final output, then creates an isolated
+    /// temporary directory.
     ///
     /// - Parameters:
     ///   - sourceURL: The media file the operation reads.
@@ -57,53 +30,20 @@ public struct OutputTransaction: Sendable {
     ///   - temporaryDirectoryRoot: The root under which the transaction creates
     ///     its workspace. Use the destination filesystem when atomic promotion
     ///     is required.
+    /// - Throws: Any error from ``OutputPolicy/validate(destination:for:)``,
+    ///   or a filesystem error when the temporary directory cannot be created.
     public init(
         sourceURL: URL,
         outputFilenameSuffix: String,
         policy: OutputPolicy,
         temporaryDirectoryRoot: URL = FileManager.default.temporaryDirectory,
     ) throws {
-        if let outputDirectory = policy.outputDirectory {
-            var isDirectory: ObjCBool = false
-            guard
-                FileManager.default.fileExists(
-                    atPath: outputDirectory.path,
-                    isDirectory: &isDirectory
-                ),
-                isDirectory.boolValue
-            else {
-                throw MediaProcessingError.invalidOutputDirectory(path: outputDirectory.path)
-            }
-        }
-
         let standardizedSourceURL = sourceURL.standardizedFileURL
-        let sourceDirectory = standardizedSourceURL.deletingLastPathComponent()
-        let destinationDirectory = policy.outputDirectory?.standardizedFileURL ?? sourceDirectory
-        let baseName = standardizedSourceURL.deletingPathExtension().lastPathComponent
-        let mp4URL = destinationDirectory.appendingPathComponent("\(baseName).mp4")
-
-        if policy.shouldReplaceInput {
-            guard policy.outputDirectory == nil else {
-                throw MediaProcessingError.incompatibleOutputOptions(
-                    reason: "--replace cannot be combined with --output-directory."
-                )
-            }
-            finalURL = mp4URL
-        } else if mp4URL.standardizedFileURL == standardizedSourceURL {
-            finalURL = destinationDirectory.appendingPathComponent(
-                "\(baseName).\(outputFilenameSuffix).mp4"
-            )
-        } else {
-            finalURL = mp4URL
-        }
-
-        if FileManager.default.fileExists(atPath: finalURL.path),
-            finalURL != standardizedSourceURL,
-            !policy.shouldOverwriteExistingOutput
-        {
-            throw MediaProcessingError.outputExists(path: finalURL.path)
-        }
-
+        finalURL = policy.destination(
+            for: standardizedSourceURL,
+            outputFilenameSuffix: outputFilenameSuffix
+        )
+        try policy.validate(destination: finalURL, for: standardizedSourceURL)
         try FileManager.default.createDirectory(
             at: temporaryDirectoryRoot,
             withIntermediateDirectories: true
@@ -118,7 +58,7 @@ public struct OutputTransaction: Sendable {
         )
         temporaryURL = temporaryDirectoryURL.appendingPathComponent("output.mp4")
         backupURL = temporaryDirectoryURL.appendingPathComponent("replaced-output.mp4")
-        shouldRemoveSource = policy.shouldRemoveSource || policy.shouldReplaceInput
+        shouldRemoveSource = policy.removesSource
         self.sourceURL = standardizedSourceURL
     }
 

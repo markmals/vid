@@ -34,6 +34,53 @@ public struct MediaProcessor: Sendable {
         self.runner = runner
     }
 
+    /// Reports the file changes that processing one input would make, without
+    /// making them.
+    ///
+    /// The preview probes the input, builds the plan, and applies the same
+    /// destination and overwrite validation as
+    /// ``process(_:outputPolicy:plan:probe:temporaryDirectoryRoot:progress:)``.
+    /// It never runs FFmpeg, creates a temporary workspace, or modifies files.
+    ///
+    /// - Parameters:
+    ///   - input: The source media file.
+    ///   - outputPolicy: The destination and source-replacement behavior.
+    ///   - plan: The operation that builds FFmpeg and subtitle extraction work.
+    ///   - suppliedProbe: Probe metadata to use instead of invoking the prober.
+    /// - Returns: The files processing would create, replace, and remove.
+    /// - Throws: An error from probing, planning, or output validation.
+    public func preview(
+        _ input: URL,
+        outputPolicy: OutputPolicy,
+        plan: some MediaOperationPlan,
+        probe suppliedProbe: MediaProbe? = nil,
+    ) async throws -> MediaFileChanges {
+        let probe = try await probe(input, suppliedProbe)
+        let destination = outputPolicy.destination(
+            for: input,
+            outputFilenameSuffix: plan.outputFilenameSuffix
+        )
+        try outputPolicy.validate(destination: destination, for: input)
+        let executionPlan = try plan.makeExecutionPlan(
+            input: input,
+            output: destination,
+            probe: probe
+        )
+        let sidecars = executionPlan.subtitleExtractions.map { extraction in
+            destination.deletingLastPathComponent()
+                .appendingPathComponent(extraction.outputFilename)
+        }
+        for sidecar in sidecars {
+            try outputPolicy.ensureCanWrite(sidecar)
+        }
+        return MediaFileChanges(
+            source: input,
+            output: destination,
+            sidecars: sidecars,
+            policy: outputPolicy
+        )
+    }
+
     /// Processes one input through a staged FFmpeg transaction.
     ///
     /// The method prints processing and creation messages to standard output.
@@ -49,7 +96,7 @@ public struct MediaProcessor: Sendable {
     ///     isolated temporary workspace.
     ///   - progress: An asynchronous observer for completion fractions emitted
     ///     by the configured FFmpeg runner.
-    /// - Returns: The final URL of the committed main output.
+    /// - Returns: The files the committed operation created, replaced, and removed.
     /// - Throws: An error from probing, planning, staging, FFmpeg execution,
     ///   output validation, or transaction commit.
     public func process(
@@ -59,14 +106,9 @@ public struct MediaProcessor: Sendable {
         probe suppliedProbe: MediaProbe? = nil,
         temporaryDirectoryRoot: URL = FileManager.default.temporaryDirectory,
         progress: @escaping @Sendable (_ fraction: Double) async -> Void = { _ in },
-    ) async throws -> URL {
+    ) async throws -> MediaFileChanges {
         print("Processing \(input.path)")
-        let probe: MediaProbe
-        if let suppliedProbe {
-            probe = suppliedProbe
-        } else {
-            probe = try await prober.probe(input)
-        }
+        let probe = try await probe(input, suppliedProbe)
         let output = try OutputTransaction(
             sourceURL: input,
             outputFilenameSuffix: plan.outputFilenameSuffix,
@@ -74,6 +116,7 @@ public struct MediaProcessor: Sendable {
             temporaryDirectoryRoot: temporaryDirectoryRoot
         )
         var sidecars: [SidecarTransaction] = []
+        let changes: MediaFileChanges
         do {
             let executionPlan = try plan.makeExecutionPlan(
                 input: input,
@@ -85,9 +128,15 @@ public struct MediaProcessor: Sendable {
                     extraction: extraction,
                     outputDirectory: output.finalURL.deletingLastPathComponent(),
                     temporaryDirectory: output.temporaryDirectoryURL,
-                    overwrite: outputPolicy.shouldOverwriteExistingOutput
+                    policy: outputPolicy
                 )
             }
+            changes = MediaFileChanges(
+                source: input,
+                output: output.finalURL,
+                sidecars: sidecars.map(\.finalURL),
+                policy: outputPolicy
+            )
 
             for sidecar in sidecars {
                 try await extract(sidecar)
@@ -113,7 +162,14 @@ public struct MediaProcessor: Sendable {
         for sidecar in sidecars {
             print("Extracted \(sidecar.finalURL.path)")
         }
-        return output.finalURL
+        return changes
+    }
+
+    private func probe(_ input: URL, _ suppliedProbe: MediaProbe?) async throws -> MediaProbe {
+        if let suppliedProbe {
+            return suppliedProbe
+        }
+        return try await prober.probe(input)
     }
 
     private func extract(_ sidecar: SidecarTransaction) async throws {
@@ -126,75 +182,5 @@ public struct MediaProcessor: Sendable {
         ]
         try await runner.run(arguments: arguments)
         try sidecar.ensureNonEmptyOutput()
-    }
-}
-
-private final class SidecarTransaction: @unchecked Sendable {
-    let extraction: SubtitleExtractionPlan
-    let finalURL: URL
-    let temporaryURL: URL
-
-    private let backupURL: URL
-    private var didCommit = false
-
-    init(
-        extraction: SubtitleExtractionPlan,
-        outputDirectory: URL,
-        temporaryDirectory: URL,
-        overwrite: Bool
-    ) throws {
-        self.extraction = extraction
-        finalURL = outputDirectory.appendingPathComponent(extraction.outputFilename)
-        if FileManager.default.fileExists(atPath: finalURL.path), !overwrite {
-            throw MediaProcessingError.outputExists(path: finalURL.path)
-        }
-
-        let outputExtension = finalURL.pathExtension
-        temporaryURL = temporaryDirectory.appendingPathComponent(
-            "sidecar-\(UUID().uuidString).\(outputExtension)"
-        )
-        backupURL = temporaryDirectory.appendingPathComponent(
-            "replaced-sidecar-\(UUID().uuidString).\(outputExtension)"
-        )
-    }
-
-    func commit() throws {
-        try ensureNonEmptyOutput()
-        let fileManager = FileManager.default
-        let replacesExistingOutput = fileManager.fileExists(atPath: finalURL.path)
-        if replacesExistingOutput {
-            try fileManager.moveItem(at: finalURL, to: backupURL)
-        }
-
-        do {
-            try fileManager.moveItem(at: temporaryURL, to: finalURL)
-            didCommit = true
-        } catch {
-            if replacesExistingOutput, fileManager.fileExists(atPath: backupURL.path) {
-                try? fileManager.moveItem(at: backupURL, to: finalURL)
-            }
-            throw error
-        }
-    }
-
-    func rollback() {
-        let fileManager = FileManager.default
-        if didCommit, fileManager.fileExists(atPath: finalURL.path) {
-            try? fileManager.removeItem(at: finalURL)
-        }
-        if fileManager.fileExists(atPath: backupURL.path) {
-            try? fileManager.moveItem(at: backupURL, to: finalURL)
-        }
-        if fileManager.fileExists(atPath: temporaryURL.path) {
-            try? fileManager.removeItem(at: temporaryURL)
-        }
-        didCommit = false
-    }
-
-    func ensureNonEmptyOutput() throws {
-        let attributes = try FileManager.default.attributesOfItem(atPath: temporaryURL.path)
-        guard let fileSize = attributes[.size] as? NSNumber, fileSize.int64Value > 0 else {
-            throw MediaProcessingError.emptyOutput(path: temporaryURL.path)
-        }
     }
 }

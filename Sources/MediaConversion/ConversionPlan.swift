@@ -4,8 +4,11 @@ import MediaProcessing
 
 /// Selects copy-versus-encode behavior and stream mappings for one conversion.
 public struct ConversionPlan: MediaOperationPlan {
+    /// The filename suffix used when the default output would be the MP4 source itself.
+    static let outputFilenameSuffix = "converted"
+
     /// The filename suffix used only when replacement is not requested.
-    public var outputFilenameSuffix: String { "converted" }
+    public var outputFilenameSuffix: String { Self.outputFilenameSuffix }
 
     /// Quality, compression, and target-codec settings.
     public let settings: MediaConversionSettings

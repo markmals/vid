@@ -2,101 +2,93 @@ import Foundation
 import MediaDiscovery
 import MediaProcessing
 
-/// Progress emitted while converting one file or a recursive batch.
-public enum MediaConversionProgress: Equatable, Sendable {
-    /// Progress through the current FFmpeg conversion, from zero through one.
-    case file(URL, fraction: Double)
-    /// Number of files successfully processed out of the discovered total.
-    case batch(processed: Int, total: Int)
-}
-
-/// Discovers and safely replaces existing media with Apple-compatible MP4 files.
+/// Converts existing media to Apple-compatible MP4 files, one input at a time.
+///
+/// Discovery searches directories recursively for `avi`, `mkv`, `mov`, and
+/// `mp4` files. Each conversion includes matching external subtitle files,
+/// embeds the preferred text subtitle, and stages the remaining subtitles as
+/// sidecars. Where outputs go, and whether sources are replaced, is decided by
+/// the caller's `OutputPolicy`.
 public struct MediaConverter: Sendable {
     private let processor: MediaProcessor
-    private let reportProgress: @Sendable (_ progress: MediaConversionProgress) async -> Void
     private let temporaryDirectoryRoot: URL
 
-    /// Creates a converter with independently injectable processing, temporary
-    /// storage, and progress reporting.
+    /// Creates a converter with an injectable processor and temporary storage root.
     public init(
         processor: MediaProcessor = MediaProcessor(),
-        temporaryDirectoryRoot: URL = FileManager.default.temporaryDirectory,
-        reportProgress: @escaping @Sendable (_ progress: MediaConversionProgress) async -> Void = {
-            _ in
-        }
+        temporaryDirectoryRoot: URL = FileManager.default.temporaryDirectory
     ) {
         self.processor = processor
         self.temporaryDirectoryRoot = temporaryDirectoryRoot
-        self.reportProgress = reportProgress
     }
 
-    /// Recursively converts one file or every supported file beneath a directory.
-    ///
-    /// For each input, the conversion discovers matching subtitle files, embeds
-    /// the preferred text track, stages the remaining subtitles as sidecars,
-    /// commits an Apple-compatible MP4, and then removes or replaces the source.
-    /// The converter reports batch and per-file progress through the callback
-    /// supplied at initialization.
+    /// Finds every convertible file at a file or directory path.
     ///
     /// - Parameters:
-    ///   - path: The file or directory to discover and convert.
-    ///   - videoCodec: The video codec to use when re-encoding is required.
-    /// - Returns: The final MP4 URLs, in discovery order.
-    /// - Throws: An error when discovery, destination validation, probing,
-    ///   FFmpeg execution, subtitle processing, or an output transaction fails.
-    public func convert(
-        _ path: String,
-        videoCodec: ConversionVideoCodec
-    ) async throws -> [URL] {
+    ///   - path: The file or directory to search; directories are searched recursively.
+    ///   - outputPolicy: The policy whose destinations must not collide.
+    /// - Returns: The discovered files, sorted by path.
+    /// - Throws: A discovery error when the path is missing or contains no
+    ///   convertible files, or `MediaProcessingError.duplicateDestination(path:)`
+    ///   when two inputs would be written to the same output.
+    public func inputs(at path: String, outputPolicy: OutputPolicy) throws -> [URL] {
         let files = try InputDiscovery().mediaFiles(
             at: [path],
             recursive: true,
             supportedExtensions: Self.supportedExtensions
         )
-        try validateUniqueDestinations(for: files)
-        await reportProgress(.batch(processed: 0, total: files.count))
-
-        let settings = MediaConversionSettings.makeHighQuality(videoCodec: videoCodec)
-        let outputPolicy = OutputPolicy(
-            outputDirectory: nil,
-            shouldOverwriteExistingOutput: true,
-            shouldRemoveSource: false,
-            shouldReplaceInput: true
+        try outputPolicy.validateDistinctDestinations(
+            for: files,
+            outputFilenameSuffix: ConversionPlan.outputFilenameSuffix
         )
-        let reportProgress = self.reportProgress
-        var outputs: [URL] = []
-        outputs.reserveCapacity(files.count)
-
-        for (index, file) in files.enumerated() {
-            let subtitles = try ExternalSubtitleDiscovery().subtitles(matching: file)
-            let plan = ConversionPlan(settings: settings, externalSubtitles: subtitles)
-            let output = try await processor.process(
-                file,
-                outputPolicy: outputPolicy,
-                plan: plan,
-                temporaryDirectoryRoot: temporaryDirectoryRoot,
-                progress: { fraction in
-                    await reportProgress(.file(file, fraction: fraction))
-                }
-            )
-            outputs.append(output)
-            await reportProgress(.batch(processed: index + 1, total: files.count))
-        }
-        return outputs
+        return files
     }
 
-    private func validateUniqueDestinations(for files: [URL]) throws {
-        var destinations = Set<String>()
-        for file in files {
-            let destination = file.deletingPathExtension()
-                .appendingPathExtension("mp4")
-                .standardizedFileURL.path
-            guard destinations.insert(destination).inserted else {
-                throw MediaProcessingError.incompatibleOutputOptions(
-                    reason: "Multiple inputs would replace '\(destination)'."
-                )
-            }
-        }
+    /// Reports the file changes converting one input would make, without making them.
+    ///
+    /// - Throws: An error from subtitle discovery, probing, planning, or output validation.
+    public func preview(
+        _ file: URL,
+        videoCodec: ConversionVideoCodec,
+        outputPolicy: OutputPolicy
+    ) async throws -> MediaFileChanges {
+        try await processor.preview(
+            file,
+            outputPolicy: outputPolicy,
+            plan: plan(for: file, videoCodec: videoCodec)
+        )
+    }
+
+    /// Converts one input to an Apple-compatible MP4.
+    ///
+    /// - Parameters:
+    ///   - file: The source media file.
+    ///   - videoCodec: The video codec to use when re-encoding is required.
+    ///   - outputPolicy: The destination and source-replacement behavior.
+    ///   - progress: An asynchronous observer for the FFmpeg completion fraction.
+    /// - Returns: The files the conversion created, replaced, and removed.
+    /// - Throws: An error from subtitle discovery, probing, FFmpeg execution,
+    ///   or the output transaction.
+    public func convert(
+        _ file: URL,
+        videoCodec: ConversionVideoCodec,
+        outputPolicy: OutputPolicy,
+        progress: @escaping @Sendable (_ fraction: Double) async -> Void = { _ in }
+    ) async throws -> MediaFileChanges {
+        try await processor.process(
+            file,
+            outputPolicy: outputPolicy,
+            plan: plan(for: file, videoCodec: videoCodec),
+            temporaryDirectoryRoot: temporaryDirectoryRoot,
+            progress: progress
+        )
+    }
+
+    private func plan(for file: URL, videoCodec: ConversionVideoCodec) throws -> ConversionPlan {
+        ConversionPlan(
+            settings: .makeHighQuality(videoCodec: videoCodec),
+            externalSubtitles: try ExternalSubtitleDiscovery().subtitles(matching: file)
+        )
     }
 
     private static let supportedExtensions: Set<String> = [

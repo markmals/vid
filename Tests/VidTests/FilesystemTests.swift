@@ -137,4 +137,38 @@ struct FilesystemTests {
         #expect(!FileManager.default.fileExists(atPath: discarded.temporaryURL.path))
         discarded.discardTemporaryOutput()
     }
+
+    @Test("A batch is rejected when two inputs share an output")
+    func distinctDestinations() throws {
+        let library = URL(fileURLWithPath: "/media")
+        let sameDirectory = [
+            library.appendingPathComponent("movie.mkv"),
+            library.appendingPathComponent("movie.avi"),
+        ]
+        let separateDirectories = [
+            library.appendingPathComponent("a/movie.mkv"),
+            library.appendingPathComponent("b/movie.mkv"),
+        ]
+        let mp4AndContainer = [
+            library.appendingPathComponent("movie.mkv"),
+            library.appendingPathComponent("movie.mp4"),
+        ]
+
+        #expect(throws: MediaProcessingError.self) {
+            try outputPolicy().validateDistinctDestinations(
+                for: sameDirectory, outputFilenameSuffix: "remuxed")
+        }
+        try outputPolicy().validateDistinctDestinations(
+            for: separateDirectories, outputFilenameSuffix: "remuxed")
+        #expect(throws: MediaProcessingError.self) {
+            try outputPolicy(directory: library).validateDistinctDestinations(
+                for: separateDirectories, outputFilenameSuffix: "remuxed")
+        }
+        try outputPolicy().validateDistinctDestinations(
+            for: mp4AndContainer, outputFilenameSuffix: "remuxed")
+        #expect(throws: MediaProcessingError.self) {
+            try outputPolicy(replaceInput: true).validateDistinctDestinations(
+                for: mp4AndContainer, outputFilenameSuffix: "remuxed")
+        }
+    }
 }

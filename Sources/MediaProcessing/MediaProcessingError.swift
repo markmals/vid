@@ -2,6 +2,8 @@ import Foundation
 
 /// Errors produced while planning, staging, and committing media output.
 public enum MediaProcessingError: Error, LocalizedError, Sendable {
+    /// More than one input in a batch would be written to the same output.
+    case duplicateDestination(path: String)
     /// FFmpeg completed without producing a non-empty output file.
     case emptyOutput(path: String)
     /// The requested output directory is missing or is not a directory.
@@ -18,6 +20,8 @@ public enum MediaProcessingError: Error, LocalizedError, Sendable {
     /// - Complexity: O(n), where n is the length of the associated string.
     public var errorDescription: String? {
         switch self {
+        case .duplicateDestination(let path):
+            "More than one input would be written to '\(path)'."
         case .emptyOutput(let path):
             "FFmpeg did not create a non-empty output at '\(path)'."
         case .invalidOutputDirectory(let path):
@@ -27,7 +31,7 @@ public enum MediaProcessingError: Error, LocalizedError, Sendable {
         case .noVideoStream(let path):
             "'\(path)' does not contain a video stream."
         case .outputExists(let path):
-            "Output already exists at '\(path)'. Pass --overwrite to replace it."
+            "Output already exists at '\(path)'."
         }
     }
 }

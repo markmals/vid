@@ -35,14 +35,25 @@ struct MediaConverterTests {
         let progress = ConversionProgressRecorder()
         let converter = MediaConverter(
             processor: mediaProcessor(runner: ToolRunner(executablePaths: tools)),
-            temporaryDirectoryRoot: intermediates,
-            reportProgress: { await progress.record($0) }
+            temporaryDirectoryRoot: intermediates
         )
+        let policy = outputPolicy(overwrite: true, replaceInput: true)
 
-        let outputs = try await converter.convert(library.path, videoCodec: .h265)
+        let inputs = try converter.inputs(at: library.path, outputPolicy: policy)
+        var outputs: [URL] = []
+        for input in inputs {
+            let changes = try await converter.convert(
+                input,
+                videoCodec: .h265,
+                outputPolicy: policy
+            ) { fraction in
+                await progress.record(input, fraction: fraction)
+            }
+            outputs.append(changes.output)
+        }
 
-        #expect(
-            outputs.map(\.lastPathComponent).sorted() == ["alpha.mp4", "beta.mp4", "gamma.mp4"])
+        #expect(inputs == [avi, mp4, mov].map(\.standardizedFileURL))
+        #expect(outputs.map(\.lastPathComponent) == ["alpha.mp4", "gamma.mp4", "beta.mp4"])
         #expect(!FileManager.default.fileExists(atPath: avi.path))
         #expect(!FileManager.default.fileExists(atPath: mov.path))
         #expect(FileManager.default.fileExists(atPath: mp4.path))
@@ -50,15 +61,11 @@ struct MediaConverterTests {
         #expect(try String(contentsOf: ignored, encoding: .utf8) == "ignored")
         #expect(try FileManager.default.contentsOfDirectory(atPath: intermediates.path).isEmpty)
 
-        let events = await progress.recordedEvents()
-        #expect(events.contains(.batch(processed: 0, total: 3)))
-        #expect(events.contains(.batch(processed: 1, total: 3)))
-        #expect(events.contains(.batch(processed: 2, total: 3)))
-        #expect(events.contains(.batch(processed: 3, total: 3)))
-        for input in [avi, mov, mp4] {
-            #expect(events.contains(.file(input.standardizedFileURL, fraction: 0)))
-            #expect(events.contains(.file(input.standardizedFileURL, fraction: 0.5)))
-            #expect(events.contains(.file(input.standardizedFileURL, fraction: 1)))
+        for input in inputs {
+            let fractions = await progress.fractions(for: input)
+            #expect(fractions.first == 0)
+            #expect(fractions.contains(0.5))
+            #expect(fractions.last == 1)
         }
     }
 
@@ -80,7 +87,11 @@ struct MediaConverterTests {
         )
 
         await #expect(throws: CommandExecutionError.self) {
-            try await converter.convert(input.path, videoCodec: .h265)
+            try await converter.convert(
+                input,
+                videoCodec: .h265,
+                outputPolicy: outputPolicy(overwrite: true, replaceInput: true)
+            )
         }
 
         #expect(try String(contentsOf: input, encoding: .utf8) == "original")
@@ -108,17 +119,26 @@ struct MediaConverterTests {
             temporaryDirectoryRoot: intermediates
         )
 
-        let outputs = try await converter.convert(input.path, videoCodec: .h265)
+        let changes = try await converter.convert(
+            input,
+            videoCodec: .h265,
+            outputPolicy: outputPolicy(overwrite: true, replaceInput: true)
+        )
 
-        #expect(outputs.map(\.lastPathComponent) == ["movie.mp4"])
-        #expect(!FileManager.default.fileExists(atPath: input.path))
-        for filename in [
+        let sidecarNames = [
             "movie.eng.default.srt",
             "movie.eng.sdh.srt",
             "movie.jp.srt",
             "movie.sdh.srt",
             "movie.eng.pgssub.sup",
-        ] {
+        ]
+        #expect(changes.output.lastPathComponent == "movie.mp4")
+        #expect(
+            Set(changes.createdFiles.map(\.lastPathComponent))
+                == Set(["movie.mp4"] + sidecarNames))
+        #expect(changes.removedFiles == [input.standardizedFileURL])
+        #expect(!FileManager.default.fileExists(atPath: input.path))
+        for filename in sidecarNames {
             let sidecar = directory.appendingPathComponent(filename)
             #expect(FileManager.default.fileExists(atPath: sidecar.path))
             #expect(try String(contentsOf: sidecar, encoding: .utf8) == "converted")

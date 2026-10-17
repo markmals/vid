@@ -37,19 +37,78 @@ struct MediaProcessorTests {
             ),
         )
 
-        let output = try await processor.process(
+        let changes = try await processor.process(
             input,
             outputPolicy: outputPolicy(),
             plan: plan,
             probe: mediaProbe(includeBitmapSubtitle: true),
         )
 
-        #expect(output.lastPathComponent == "movie.mp4")
-        #expect(FileManager.default.fileExists(atPath: output.path))
+        let sidecar = directory.appendingPathComponent("movie_sub3.sup")
+        #expect(changes.output.lastPathComponent == "movie.mp4")
+        #expect(changes.createdFiles.map(\.path) == [changes.output.path, sidecar.path])
+        #expect(changes.replacedFiles.isEmpty)
+        #expect(changes.removedFiles.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: changes.output.path))
+        #expect(FileManager.default.fileExists(atPath: sidecar.path))
+    }
+
+    @Test("A preview reports the same changes as processing and writes nothing")
+    func previewMatchesProcessing() async throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let input = try writeTestFile(
+            directory.appendingPathComponent("movie.mkv"), contents: "source")
+        let existingOutput = try writeTestFile(
+            directory.appendingPathComponent("movie.mp4"), contents: "old")
+        let ffmpeg = try makeExecutable(
+            in: directory,
+            name: "ffmpeg-success",
+            script:
+                "output=''; for argument do output=\"$argument\"; done; printf 'generated' > \"$output\"",
+        )
+        let processor = mediaProcessor(
+            runner: ToolRunner(executablePaths: ["ffmpeg": ffmpeg.path])
+        )
+        let plan = RemuxPlan(
+            outputFilenameSuffix: "remuxed",
+            settings: RemuxSettings(
+                isAppleCompatible: false,
+                audioEncoding: .copy,
+                subtitleHandling: .extractBitmap,
+            ),
+        )
+        let probe = mediaProbe(includeBitmapSubtitle: true)
+
+        await #expect(throws: MediaProcessingError.self) {
+            _ = try await processor.preview(
+                input, outputPolicy: outputPolicy(), plan: plan, probe: probe)
+        }
+
+        let policy = outputPolicy(overwrite: true, removeSource: true)
+        let preview = try await processor.preview(
+            input, outputPolicy: policy, plan: plan, probe: probe)
+
         #expect(
-            FileManager.default.fileExists(
-                atPath: directory.appendingPathComponent("movie_sub3.sup").path
-            ))
+            preview.createdFiles.map(\.path) == [
+                directory.appendingPathComponent("movie_sub3.sup").path
+            ])
+        #expect(preview.replacedFiles.map(\.path) == [existingOutput.path])
+        #expect(preview.removedFiles.map(\.path) == [input.path])
+        #expect(
+            try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted()
+                == ["ffmpeg-success", "movie.mkv", "movie.mp4"])
+        #expect(try String(contentsOf: existingOutput, encoding: .utf8) == "old")
+
+        let processed = try await processor.process(
+            input,
+            outputPolicy: policy,
+            plan: plan,
+            probe: probe,
+            temporaryDirectoryRoot: directory.appendingPathComponent("workspace"),
+        )
+        #expect(processed == preview)
+        #expect(!FileManager.default.fileExists(atPath: input.path))
     }
 
     @Test("Processing probes when no probe is supplied")
@@ -74,12 +133,12 @@ struct MediaProcessorTests {
             "ffmpeg": ffmpeg.path,
         ])
 
-        let output = try await mediaProcessor(runner: runner).process(
+        let changes = try await mediaProcessor(runner: runner).process(
             input,
             outputPolicy: outputPolicy(),
             plan: RepairPlan(),
         )
-        #expect(FileManager.default.fileExists(atPath: output.path))
+        #expect(FileManager.default.fileExists(atPath: changes.output.path))
     }
 
     @Test("A failed main output discards all temporary files")

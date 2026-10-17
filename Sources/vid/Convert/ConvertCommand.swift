@@ -1,6 +1,7 @@
 import ArgumentParser
 import Foundation
 import MediaConversion
+import MediaProcessing
 
 /// Converts an existing file or media library to Apple-compatible MP4 files.
 struct ConvertCommand: AsyncParsableCommand {
@@ -18,13 +19,27 @@ struct ConvertCommand: AsyncParsableCommand {
     var videoCodec: ConversionVideoCodecArgument = .h265
 
     mutating func run() async throws {
-        let progressReporter = TerminalConversionProgressReporter()
-        let converter = MediaConverter(
-            reportProgress: { progress in
-                await progressReporter.report(progress)
-            }
+        let converter = MediaConverter()
+        let outputPolicy = OutputPolicy(
+            outputDirectory: nil,
+            shouldOverwriteExistingOutput: true,
+            shouldRemoveSource: false,
+            shouldReplaceInput: true
         )
-        _ = try await converter.convert(path, videoCodec: videoCodec.codec)
+        let files = try converter.inputs(at: path, outputPolicy: outputPolicy)
+        let progressReporter = TerminalConversionProgressReporter()
+        await progressReporter.reportBatch(processed: 0, total: files.count)
+
+        for (index, file) in files.enumerated() {
+            _ = try await converter.convert(
+                file,
+                videoCodec: videoCodec.codec,
+                outputPolicy: outputPolicy
+            ) { fraction in
+                await progressReporter.reportFile(file, fraction: fraction)
+            }
+            await progressReporter.reportBatch(processed: index + 1, total: files.count)
+        }
     }
 }
 
