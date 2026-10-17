@@ -25,7 +25,8 @@ struct MediaInputOptions: ParsableArguments {
     }
 }
 
-/// Command-line arguments that control where and how command outputs are written.
+/// Command-line arguments that control where and how command outputs are
+/// written, shared by every command that changes files.
 struct MediaOutputOptions: ParsableArguments {
     /// An existing directory that receives outputs instead of each source's directory.
     @Option(name: .long, help: "Write outputs to this existing directory.")
@@ -48,6 +49,15 @@ struct MediaOutputOptions: ParsableArguments {
         name: .customLong("overwrite"),
         help: "Replace existing output and extracted subtitle files.")
     var shouldOverwriteExistingOutput = false
+
+    /// Whether the command only reports the file changes it would make.
+    @Flag(
+        name: .customLong("dry-run"),
+        help: """
+            Probe inputs and report the files a run would create, replace, and \
+            remove, without running FFmpeg or changing any file.
+            """)
+    var isDryRun = false
 
     /// Rejects option combinations that cannot be satisfied together.
     ///

@@ -55,7 +55,7 @@ struct RemuxCommand: AsyncParsableCommand {
                 subtitleHandling: subtitles.handling,
             ),
         )
-        let runner = MediaCommandRunner(outputPolicy: output.makeOutputPolicy())
+        let runner = MediaCommandRunner(output)
         try JSONOutput.write(await runner.run(input.files(), plan: plan))
     }
 }
@@ -114,7 +114,7 @@ struct TagCommand: AsyncParsableCommand {
                 subtitleHandling: subtitles.handling,
             ),
         )
-        let runner = MediaCommandRunner(outputPolicy: output.makeOutputPolicy())
+        let runner = MediaCommandRunner(output)
         try JSONOutput.write(await runner.run(input.files(), plan: plan))
     }
 }

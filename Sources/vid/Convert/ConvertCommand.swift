@@ -34,21 +34,29 @@ struct ConvertCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Codec used when video must be re-encoded: h264 or h265.")
     var videoCodec: ConversionVideoCodecArgument = .h265
 
-    /// Converts each discovered input and reports the files changed.
+    /// Converts, or in a dry run previews, each discovered input and reports
+    /// the files changed.
     ///
     /// - Throws: Any error raised while discovering inputs or converting a file.
     mutating func run() async throws {
         let converter = MediaConverter()
-        let runner = MediaCommandRunner(outputPolicy: output.makeOutputPolicy())
+        let runner = MediaCommandRunner(output)
         let codec = videoCodec.codec
         let files = try converter.inputs(at: path, outputPolicy: runner.outputPolicy)
         let report = try await runner.run(files) { file, progress in
-            let changes = try await converter.convert(
-                file,
-                videoCodec: codec,
-                outputPolicy: runner.outputPolicy,
-                progress: progress
-            )
+            let changes =
+                runner.isDryRun
+                ? try await converter.preview(
+                    file,
+                    videoCodec: codec,
+                    outputPolicy: runner.outputPolicy
+                )
+                : try await converter.convert(
+                    file,
+                    videoCodec: codec,
+                    outputPolicy: runner.outputPolicy,
+                    progress: progress
+                )
             return runner.report(file, changes: changes)
         }
         try JSONOutput.write(report)

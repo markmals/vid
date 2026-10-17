@@ -78,7 +78,7 @@ struct EncodeCommand: AsyncParsableCommand {
             subtitleHandling: subtitles.handling,
         )
         let plan = EncodePlan(settings: settings)
-        let runner = MediaCommandRunner(outputPolicy: output.makeOutputPolicy())
+        let runner = MediaCommandRunner(output)
         let files = try input.files()
         try runner.outputPolicy.validateDistinctDestinations(
             for: files,

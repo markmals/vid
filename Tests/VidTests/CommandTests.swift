@@ -3,6 +3,7 @@ import Foundation
 import Testing
 
 @testable import MediaDiscovery
+@testable import MediaRepair
 @testable import vid
 
 @Suite("Commands", .serialized)
@@ -134,6 +135,78 @@ struct CommandTests {
                     atPath: directory.appendingPathComponent("matching.mp4").path
                 ))
         }
+    }
+
+    @Test("A dry run of every mutating command changes no file")
+    func dryRunsChangeNothing() async throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let tools = try installFakeMediaTools(in: directory)
+        let movie = try writeTestFile(directory.appendingPathComponent("movie.mkv"))
+        let subtitle = try writeTestFile(directory.appendingPathComponent("movie.srt"))
+        try writeTestFile(directory.appendingPathComponent("movie.mp4"), contents: "existing")
+        let before = try fileContents(in: directory)
+
+        let invocations = [
+            ["convert", movie.path, "--replace", "--overwrite"],
+            ["remux", movie.path, "--remove-source", "--overwrite"],
+            ["tag", movie.path, "--replace", "--overwrite"],
+            ["encode", movie.path, "--remove-source", "--overwrite"],
+            ["repair", movie.path, "--replace", "--overwrite"],
+            ["subtitles", "add", movie.path, subtitle.path, "--remove-subtitle", "--overwrite"],
+            ["subtitles", "add-matching", movie.path, "--remove-subtitle", "--overwrite"],
+        ]
+        try await withPrependedPath(tools) {
+            for arguments in invocations {
+                guard
+                    var command = try Vid.parseAsRoot(arguments + ["--dry-run"])
+                        as? AsyncParsableCommand
+                else {
+                    Issue.record("\(arguments) did not parse as an async command")
+                    continue
+                }
+                try await command.run()
+                #expect(try fileContents(in: directory) == before, "\(arguments)")
+            }
+        }
+    }
+
+    @Test("A dry run reports the same planned deletions a real run performs")
+    func dryRunReport() async throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let tools = try installFakeMediaTools(in: directory)
+        let movie = try writeTestFile(directory.appendingPathComponent("movie.mkv"))
+        let plan = RepairPlan()
+
+        try await withPrependedPath(tools) {
+            let planned = try await MediaCommandRunner(
+                MediaOutputOptions.parse(["--remove-source", "--dry-run"])
+            ).run([movie], plan: plan)
+            let completed = try await MediaCommandRunner(
+                MediaOutputOptions.parse(["--remove-source"])
+            ).run([movie], plan: plan)
+
+            #expect(planned.dryRun)
+            #expect(planned.items.map(\.status) == [.planned])
+            #expect(completed.items.map(\.status) == [.completed])
+            #expect(planned.items.map(\.removedFiles) == [[movie.standardizedFileURL.path]])
+            #expect(planned.items.map(\.removedFiles) == completed.items.map(\.removedFiles))
+            #expect(planned.items.map(\.createdFiles) == completed.items.map(\.createdFiles))
+            #expect(!FileManager.default.fileExists(atPath: movie.path))
+        }
+    }
+
+    private func fileContents(in directory: URL) throws -> [String: String] {
+        var contents: [String: String] = [:]
+        for name in try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        where name != "tools" {
+            contents[name] = try String(
+                contentsOf: directory.appendingPathComponent(name),
+                encoding: .utf8
+            )
+        }
+        return contents
     }
 
     @Test("Encode validation accepts boundaries and rejects out-of-range CRF")

@@ -69,7 +69,7 @@ struct AddSubtitleCommand: AsyncParsableCommand {
         }
 
         let embedding = SubtitleEmbedding(
-            runner: MediaCommandRunner(outputPolicy: output.makeOutputPolicy()),
+            runner: MediaCommandRunner(output),
             language: language,
             title: title,
             removesSubtitle: shouldRemoveSubtitle
@@ -138,7 +138,7 @@ struct AddMatchingSubtitlesCommand: AsyncParsableCommand {
     ///   video, or removing a matched subtitle.
     mutating func run() async throws {
         let embedding = SubtitleEmbedding(
-            runner: MediaCommandRunner(outputPolicy: output.makeOutputPolicy()),
+            runner: MediaCommandRunner(output),
             language: language,
             title: title,
             removesSubtitle: shouldRemoveSubtitle
@@ -179,7 +179,9 @@ private struct SubtitleEmbedding {
         guard removesSubtitle else {
             return runner.report(video, changes: changes)
         }
-        try FileManager.default.removeItem(at: subtitle)
+        if !runner.isDryRun {
+            try FileManager.default.removeItem(at: subtitle)
+        }
         return runner.report(video, changes: changes, removing: [subtitle])
     }
 }

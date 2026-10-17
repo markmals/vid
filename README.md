@@ -95,12 +95,23 @@ Every media command supports these output options:
 | `--overwrite`                    | Replace an existing output or extracted subtitle sidecar                                                               |
 | `--remove-source`                | Permanently remove the source only after a valid output has been committed                                             |
 | `--replace`                      | Replace an MP4 input in place; for another container, create the corresponding MP4 and remove the source after success |
+| `--dry-run`                      | Report the files a run would create, replace, and remove without running FFmpeg or changing any file                   |
 
 `--replace` cannot be combined with `--output-directory`.
 
 > The `--remove-source`, `--replace`, and `--remove-subtitle` options permanently delete files. None of these operations move files to the macOS Trash or a Linux desktop trash directory.
 
 FFmpeg always writes to a hidden temporary file first. `vid` verifies that the temporary output is non-empty before moving it into place or removing a source file. Existing outputs are rejected unless `--overwrite` is present.
+
+### Previewing a run
+
+Add `--dry-run` to any media command to see its effects first:
+
+```sh
+vid convert ~/Media/Library --replace --dry-run
+```
+
+A dry run parses and validates every option, discovers inputs, probes each one with `ffprobe`, and applies the same destination, collision, and overwrite checks as a real run, so it fails with the same error a real run would raise before encoding. It never runs `ffmpeg`, creates temporary files, or deletes anything. It cannot predict failures that only happen while FFmpeg is encoding.
 
 ## Results, progress, and errors
 
@@ -114,6 +125,7 @@ A media command reports one item per input, in processing order:
 
 ```json
 {
+  "dryRun" : false,
   "items" : [
     {
       "createdFiles" : ["/Media/Movie.mp4"],
@@ -127,14 +139,15 @@ A media command reports one item per input, in processing order:
 }
 ```
 
-| Field           | Meaning                                                                        |
-| --------------- | ------------------------------------------------------------------------------ |
-| `input`         | Absolute path of the source                                                    |
-| `status`        | `completed`, or `skipped` with a `reason` (for example from `--skip-hevc`)     |
-| `output`        | The main MP4; absent for a skipped input                                       |
-| `createdFiles`  | Files that did not exist before, including extracted subtitle sidecars         |
-| `replacedFiles` | Existing files whose contents were replaced, such as an MP4 replaced in place  |
-| `removedFiles`  | Files deleted, such as a source removed by `--remove-source` or `--replace`    |
+| Field           | Meaning                                                                                            |
+| --------------- | -------------------------------------------------------------------------------------------------- |
+| `dryRun`        | Whether the items describe planned changes from `--dry-run`                                        |
+| `input`         | Absolute path of the source                                                                        |
+| `status`        | `completed`, `planned` in a dry run, or `skipped` with a `reason` (for example from `--skip-hevc`) |
+| `output`        | The main MP4; absent for a skipped input                                                           |
+| `createdFiles`  | Files that did not exist before, including extracted subtitle sidecars                             |
+| `replacedFiles` | Existing files whose contents were replaced, such as an MP4 replaced in place                      |
+| `removedFiles`  | Files deleted, such as a source removed by `--remove-source` or `--replace`                        |
 
 Progress goes to standard error: a redrawn bar on a terminal, or one `[n/total] path` line per input otherwise. FFmpeg's own output is limited to warnings and errors, also on standard error.
 

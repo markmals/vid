@@ -21,7 +21,7 @@ struct RepairCommand: AsyncParsableCommand {
     ///
     /// - Throws: Any error thrown while discovering inputs or processing a file.
     mutating func run() async throws {
-        let runner = MediaCommandRunner(outputPolicy: output.makeOutputPolicy())
+        let runner = MediaCommandRunner(output)
         try JSONOutput.write(await runner.run(input.files(), plan: RepairPlan()))
     }
 }
