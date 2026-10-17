@@ -1,5 +1,5 @@
 [tools]
-swift = "6.3.3"
+swift = "6.4.1"
 
 [tasks.build]
 description = "Build the CLI for development"
