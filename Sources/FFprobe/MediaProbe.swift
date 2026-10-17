@@ -230,9 +230,20 @@ public struct MediaProber: MediaProbing {
     /// callers that require video should validate ``MediaProbe/firstVideoStream``.
     /// - Parameter file: The media file to probe.
     /// - Returns: The decoded ``MediaProbe`` describing the file's streams.
-    /// - Throws: ``MediaProbeError/unreadableProbe(path:)`` if ffprobe's output
-    ///   cannot be decoded, or an execution error if ffprobe exits unsuccessfully.
+    /// - Throws: `CocoaError.fileReadNoSuchFile` or `CocoaError.fileReadNoPermission`
+    ///   when the file cannot be read, ``MediaProbeError/unreadableProbe(path:)``
+    ///   if ffprobe's output cannot be decoded, or an execution error if ffprobe
+    ///   exits unsuccessfully.
     public func probe(_ file: URL) async throws -> MediaProbe {
+        // ffprobe reports missing and unreadable files the same way it reports
+        // corrupt media, so filesystem problems are identified first.
+        guard FileManager.default.isReadableFile(atPath: file.path) else {
+            let code: CocoaError.Code =
+                FileManager.default.fileExists(atPath: file.path)
+                ? .fileReadNoPermission : .fileReadNoSuchFile
+            throw CocoaError(code, userInfo: [NSFilePathErrorKey: file.path])
+        }
+
         let output = try await runner.captureOutput(
             of: "ffprobe",
             arguments: [
