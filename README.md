@@ -396,7 +396,7 @@ Options specific to `subtitles add-matching`:
 | `--title <title>`                  | `ENG`   | Set each added subtitle track's title                       |
 | `--remove-subtitle`                | Off     | Permanently remove each matched subtitle after success      |
 
-A missing matching subtitle is an error; it is not silently skipped.
+A missing matching subtitle is an error; it is not silently skipped. With `--remove-subtitle`, both subtitle commands check that each subtitle can be deleted before processing its video, so a permission problem stops the batch before that video's output is written.
 
 ## `vid inspect`
 

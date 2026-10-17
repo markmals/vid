@@ -204,6 +204,11 @@ private struct SubtitleEmbedding {
         guard FileManager.default.fileExists(atPath: subtitle.path) else {
             throw MediaDiscoveryError.fileDoesNotExist(path: subtitle.path)
         }
+        // Deleting the subtitle happens after the output is committed, where a
+        // failure can no longer be rolled back, so refuse up front.
+        if removesSubtitle, !FileManager.default.isDeletableFile(atPath: subtitle.path) {
+            throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: subtitle.path])
+        }
 
         let plan = AddSubtitlePlan(subtitle: subtitle, language: language, title: title)
         let changes = try await runner.apply(plan, to: video, progress: progress)
