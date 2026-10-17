@@ -125,7 +125,7 @@ struct CommandTests {
                 "--subtitle-extension", ".vtt",
                 "--language", "spa",
                 "--title", "Spanish",
-                "--remove-subtitles",
+                "--remove-subtitle",
             ])
             try await matching.run()
             #expect(!FileManager.default.fileExists(atPath: matchingSubtitle.path))

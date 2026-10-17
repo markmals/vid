@@ -109,12 +109,10 @@ struct AddMatchingSubtitlesCommand: AsyncParsableCommand {
     var title = "ENG"
 
     /// Whether to delete each matched external subtitle file after it is embedded.
-    ///
-    /// Preserves the `--remove-subtitles` flag spelling via an explicit long name.
     @Flag(
-        name: .customLong("remove-subtitles"),
-        help: "Permanently remove external subtitles after success.")
-    var shouldRemoveMatchedSubtitles = false
+        name: .customLong("remove-subtitle"),
+        help: "Permanently remove each matched subtitle after its video succeeds.")
+    var shouldRemoveSubtitle = false
 
     private var normalizedExtension: String {
         subtitleExtension.trimmingCharacters(in: CharacterSet(charactersIn: "."))
@@ -143,7 +141,7 @@ struct AddMatchingSubtitlesCommand: AsyncParsableCommand {
             runner: MediaCommandRunner(outputPolicy: output.makeOutputPolicy()),
             language: language,
             title: title,
-            removesSubtitle: shouldRemoveMatchedSubtitles
+            removesSubtitle: shouldRemoveSubtitle
         )
         let videos = try input.files()
         try embedding.runner.outputPolicy.validateDistinctDestinations(

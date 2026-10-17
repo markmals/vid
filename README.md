@@ -98,7 +98,7 @@ Every media command supports these output options:
 
 `--replace` cannot be combined with `--output-directory`.
 
-> The `--remove-source`, `--replace`, `--remove-subtitle`, and `--remove-subtitles` options permanently delete files. None of these operations move files to the macOS Trash or a Linux desktop trash directory.
+> The `--remove-source`, `--replace`, and `--remove-subtitle` options permanently delete files. None of these operations move files to the macOS Trash or a Linux desktop trash directory.
 
 FFmpeg always writes to a hidden temporary file first. `vid` verifies that the temporary output is non-empty before moving it into place or removing a source file. Existing outputs are rejected unless `--overwrite` is present.
 
@@ -348,7 +348,7 @@ It accepts individual video files, directories, or a mixture of both:
 ```sh
 vid subtitles add-matching Movie.mkv
 vid subtitles add-matching ~/Media/Incoming
-vid subtitles add-matching ~/Media/TV --recursive --replace --remove-subtitles
+vid subtitles add-matching ~/Media/TV --recursive --replace --remove-subtitle
 ```
 
 Options specific to `subtitles add-matching`:
@@ -358,7 +358,7 @@ Options specific to `subtitles add-matching`:
 | `--subtitle-extension <extension>` | `srt`   | Select the extension used to find same-named subtitle files |
 | `--language <code>`                | `eng`   | Set each added subtitle track's language code               |
 | `--title <title>`                  | `ENG`   | Set each added subtitle track's title                       |
-| `--remove-subtitles`               | Off     | Permanently remove matched external subtitles after success |
+| `--remove-subtitle`                | Off     | Permanently remove each matched subtitle after success      |
 
 A missing matching subtitle is an error; it is not silently skipped.
 
