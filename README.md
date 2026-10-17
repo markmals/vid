@@ -26,6 +26,7 @@ vid encode
 vid repair
 vid subtitles add
 vid subtitles add-matching
+vid inspect
 ```
 
 | Command                      | Accepts files                   | Accepts directories | Purpose                                                                        |
@@ -37,6 +38,7 @@ vid subtitles add-matching
 | `vid repair`                 | Yes, one or more                | Yes                 | Deinterlace and encode problematic video as H.264/AAC                          |
 | `vid subtitles add`          | One video and one subtitle file | No                  | Add one external text subtitle track                                           |
 | `vid subtitles add-matching` | Yes, one or more                | Yes                 | Add same-named subtitle files to multiple videos                               |
+| `vid inspect`                | Yes, one or more                | Yes                 | Report the streams in media files without changing them                        |
 
 `vid subtitles` is only a command group; use either `subtitles add` or `subtitles add-matching` beneath it.
 
@@ -375,6 +377,34 @@ Options specific to `subtitles add-matching`:
 
 A missing matching subtitle is an error; it is not silently skipped.
 
+## `vid inspect`
+
+Probes each input with `ffprobe` and reports its duration and streams without changing anything. Use it to choose options before a run (for example, whether `--skip-hevc` or `--subtitles extract` matters) and to verify an output afterward.
+
+```sh
+vid inspect Movie.mkv
+vid inspect ~/Media/Incoming --recursive
+vid inspect "$(vid tag Movie.mkv | jq -r '.items[0].output')"
+```
+
+```json
+{
+  "items" : [
+    {
+      "durationSeconds" : 5423.2,
+      "input" : "/Media/Movie.mp4",
+      "streams" : [
+        { "codec" : "hevc", "codecTag" : "hvc1", "dispositions" : ["default"], "index" : 0, "type" : "video" },
+        { "channels" : 6, "codec" : "eac3", "codecTag" : "ec-3", "dispositions" : ["default"], "index" : 1, "language" : "eng", "type" : "audio" },
+        { "codec" : "mov_text", "codecTag" : "tx3g", "dispositions" : [], "index" : 2, "language" : "spa", "subtitleFormat" : "text", "title" : "Spanish", "type" : "subtitle" }
+      ]
+    }
+  ]
+}
+```
+
+`dispositions` lists the enabled flags among `default`, `forced`, `hearingImpaired`, and `attachedPicture`. `subtitleFormat` appears only on subtitle streams: `text` subtitles can be embedded in MP4, while `bitmap` subtitles can only be extracted. Fields that `ffprobe` does not report are omitted.
+
 ## Getting command help
 
 The generated help is the authoritative option reference:
@@ -389,6 +419,7 @@ vid repair --help
 vid subtitles --help
 vid subtitles add --help
 vid subtitles add-matching --help
+vid inspect --help
 ```
 
 ## Build from source

@@ -21,6 +21,7 @@ struct Vid: AsyncParsableCommand {
             EncodeCommand.self,
             RepairCommand.self,
             SubtitlesCommand.self,
+            InspectCommand.self,
         ],
     )
 
