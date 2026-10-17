@@ -77,6 +77,9 @@ struct EncodeCommand: AsyncParsableCommand {
     /// Encodes each discovered input, skipping sources already in HEVC when
     /// requested, and reports the files changed.
     ///
+    /// With `--skip-hevc`, every input is probed before any is encoded, so
+    /// skipped inputs never take part in destination collision checks.
+    ///
     /// - Throws: Any error raised while discovering inputs, probing, or processing files.
     mutating func run() async throws {
         let settings = EncodeSettings(
@@ -90,15 +93,15 @@ struct EncodeCommand: AsyncParsableCommand {
         let plan = EncodePlan(settings: settings)
         let runner = MediaCommandRunner(output)
         let files = try input.files()
+        let probes = shouldSkipHEVCInputs ? try await Self.probes(of: files) : [:]
         try runner.outputPolicy.validateDistinctDestinations(
-            for: files,
+            for: files.filter { !Self.isHEVC(probes[$0.path]) },
             outputFilenameSuffix: plan.outputFilenameSuffix
         )
 
-        let skipsHEVCInputs = shouldSkipHEVCInputs
         let report = try await runner.run(files) { file, progress in
-            let probe = skipsHEVCInputs ? try await MediaProber().probe(file) : nil
-            if probe?.firstVideoStream?.codecName == "hevc" {
+            let probe = probes[file.path]
+            if Self.isHEVC(probe) {
                 return MediaItemReport(
                     skipping: file,
                     reason: "The primary video stream is already HEVC."
@@ -108,6 +111,19 @@ struct EncodeCommand: AsyncParsableCommand {
             return runner.report(file, changes: changes)
         }
         try JSONOutput.write(report)
+    }
+
+    private static func probes(of files: [URL]) async throws -> [String: MediaProbe] {
+        let prober = MediaProber()
+        var probes: [String: MediaProbe] = [:]
+        for file in files {
+            probes[file.path] = try await prober.probe(file)
+        }
+        return probes
+    }
+
+    private static func isHEVC(_ probe: MediaProbe?) -> Bool {
+        probe?.firstVideoStream?.codecName == "hevc"
     }
 }
 
