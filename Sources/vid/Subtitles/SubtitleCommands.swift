@@ -9,7 +9,7 @@ struct SubtitlesCommand: ParsableCommand {
     /// Declares the `subtitles` command group and its subtitle subcommands.
     static let configuration = CommandConfiguration(
         commandName: "subtitles",
-        abstract: "Manage subtitle tracks.",
+        abstract: "Add external subtitle files to videos as tracks.",
         subcommands: [AddSubtitleCommand.self, AddMatchingSubtitlesCommand.self],
     )
 }
@@ -20,6 +20,16 @@ struct AddSubtitleCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "add",
         abstract: "Add an external text subtitle track to one video.",
+        discussion: """
+            Adds the subtitle file as a new mov_text track. Existing text \
+            subtitles are kept, and existing bitmap subtitles are extracted \
+            beside the output.
+
+            Examples:
+              vid subtitles add Movie.mp4 Movie.srt
+              vid subtitles add Movie.mp4 Movie.es.srt --language spa --title Spanish
+              vid subtitles add Movie.mp4 Movie.srt --replace --remove-subtitle
+            """,
     )
 
     /// Path to the video that will receive the subtitle track.
@@ -88,6 +98,15 @@ struct AddMatchingSubtitlesCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "add-matching",
         abstract: "Add same-named external subtitle files to multiple videos.",
+        discussion: """
+            Pairs each video with the file beside it that has the same basename \
+            and --subtitle-extension, for example Movie.mkv with Movie.srt. A \
+            video without a matching subtitle stops the batch with NOT_FOUND.
+
+            Examples:
+              vid subtitles add-matching Movie.mkv
+              vid subtitles add-matching ~/Media/TV --recursive --replace --remove-subtitle
+            """,
     )
 
     /// Input file discovery options shared across media commands.

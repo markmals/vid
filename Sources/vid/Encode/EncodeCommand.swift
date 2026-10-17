@@ -10,6 +10,16 @@ struct EncodeCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "encode",
         abstract: "Encode video as HEVC in an Apple-compatible MP4.",
+        discussion: """
+            Encodes the primary video stream with libx265 and tags it hvc1. By \
+            default, audio is encoded as E-AC-3, text subtitles become mov_text \
+            tracks, and bitmap subtitles are extracted beside the output.
+
+            Examples:
+              vid encode Movie.mkv
+              vid encode Movie.mkv --preset slow --crf 20
+              vid encode ~/Media/Incoming --recursive --skip-hevc --remove-source
+            """,
     )
 
     /// The input file and directory selection arguments.

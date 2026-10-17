@@ -8,6 +8,16 @@ struct RepairCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "repair",
         abstract: "Deinterlace and re-encode problematic video as H.264/AAC MP4.",
+        discussion: """
+            Uses a fixed compatibility profile: the primary video stream and the \
+            first audio stream only, libx264 at CRF 18 with yadif deinterlacing \
+            and yuv420p, AAC audio at 192 kb/s, and no subtitles.
+
+            Examples:
+              vid repair Broken.mkv
+              vid repair Broken.mp4 --replace
+              vid repair ~/Media/Problematic --recursive --output-directory ~/Media/Repaired
+            """,
     )
 
     /// Input file discovery options shared across media commands.
