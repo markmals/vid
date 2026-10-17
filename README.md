@@ -21,7 +21,6 @@ On macOS, Homebrew installs FFmpeg with `vid`. On Linux, the formula intentional
 ```text
 vid convert
 vid remux
-vid tag
 vid encode
 vid repair
 vid subtitles add
@@ -33,8 +32,7 @@ vid schema
 | Command                      | Accepts files                   | Accepts directories | Purpose                                                                        |
 | ---------------------------- | ------------------------------- | ------------------- | ------------------------------------------------------------------------------ |
 | `vid convert`                | One file                        | Yes, recursively    | Convert a file or media library to Apple-compatible MP4                        |
-| `vid remux`                  | Yes, one or more                | Yes                 | Repackage media as MP4 without re-encoding video                               |
-| `vid tag`                    | Yes, one or more                | Yes                 | Repackage media as MP4 with the codec tags Apple players require               |
+| `vid remux`                  | Yes, one or more                | Yes                 | Repackage media as MP4 without re-encoding video, optionally for Apple players |
 | `vid encode`                 | Yes, one or more                | Yes                 | Encode video as HEVC in an Apple-compatible MP4                                |
 | `vid repair`                 | Yes, one or more                | Yes                 | Deinterlace and encode problematic video as H.264/AAC                          |
 | `vid subtitles add`          | One video and one subtitle file | No                  | Add one external text subtitle track                                           |
@@ -55,9 +53,9 @@ vid schema
 5. **Verify.** `vid inspect <output>` reports the streams of the file a run produced.
 
 ```sh
-vid schema tag
-vid tag ~/Media/Movies --recursive --replace --dry-run
-vid tag ~/Media/Movies --recursive --replace | jq -r '.items[].output'
+vid schema remux
+vid remux ~/Media/Movies --recursive --apple-compatible --replace --dry-run
+vid remux ~/Media/Movies --recursive --apple-compatible --replace | jq -r '.items[].output'
 vid inspect ~/Media/Movies --recursive
 ```
 
@@ -69,7 +67,7 @@ Commands that accept `<paths>` can receive any mixture of files and directories:
 
 ```sh
 vid remux movie.mkv episode.mkv
-vid tag movie.mkv ~/Downloads/another-movie.mkv
+vid remux movie.mkv ~/Downloads/another-movie.mkv --apple-compatible
 vid encode ~/Media/Incoming movie.mkv
 ```
 
@@ -104,7 +102,6 @@ For an MP4 input, the source cannot also be the default output. A suffix identif
 ```text
 Movie.mp4 -> Movie.converted.mp4
 Movie.mp4 -> Movie.remuxed.mp4
-Movie.mp4 -> Movie.tagged.mp4
 Movie.mp4 -> Movie.encoded.mp4
 Movie.mp4 -> Movie.repaired.mp4
 Movie.mp4 -> Movie.subtitled.mp4
@@ -198,8 +195,7 @@ Every error document has `code`, `message`, `retryable`, and `details`; `suggest
 
 ## Subtitle handling modes
 
-The `remux`, `tag`, and `encode` commands expose `--subtitles` with one of three
-values:
+The `remux` and `encode` commands expose `--subtitles` with one of three values:
 
 | Value     | Text subtitles                   | Bitmap subtitles          |
 | --------- | -------------------------------- | ------------------------- |
@@ -254,7 +250,7 @@ Options specific to `convert`:
 
 ## `vid remux`
 
-Repackages the primary video stream, all audio streams, and selected subtitles into a fast-start MP4. Video is always copied. Audio is copied by default but can be encoded as E-AC-3 or AAC. `remux` applies no Apple-specific codec tags; use [`vid tag`](#vid-tag) for files meant for QuickTime Player, Photos, Apple TV, or iOS.
+Repackages the primary video stream, all audio streams, and selected subtitles into a fast-start MP4. Video is always copied. Audio is copied by default but can be encoded as E-AC-3 or AAC.
 
 ```sh
 vid remux Movie.mkv
@@ -265,40 +261,35 @@ vid remux ~/Media/Incoming --recursive --output-directory ~/Media/Remuxed
 
 Options specific to `remux`:
 
-| Option                                       | Default | Behavior                        |
-| -------------------------------------------- | ------- | ------------------------------- |
-| `--subtitles` (`text`, `extract`, or `none`) | `text`  | Select subtitle handling        |
-| `--audio-codec` (`copy`, `eac3`, or `aac`)   | `copy`  | Select audio handling           |
-| `--audio-bitrate <bitrate>`                  | `320k`  | Set bitrate when encoding audio |
+| Option                                       | Default | Behavior                                                                      |
+| -------------------------------------------- | ------- | ----------------------------------------------------------------------------- |
+| `--subtitles` (`text`, `extract`, or `none`) | `text`  | Select subtitle handling                                                      |
+| `--apple-compatible`                         | Off     | Apply the codec tags Apple players require; see [below](#apple-compatible-mp4) |
+| `--audio-codec` (`copy`, `eac3`, or `aac`)   | `copy`  | Select audio handling                                                         |
+| `--audio-bitrate <bitrate>`                  | `320k`  | Set bitrate when encoding audio                                               |
 
-## `vid tag`
+### Apple-compatible MP4
 
-Use `vid tag` when a file should play in QuickTime Player, Photos, Apple TV, or iOS. It repackages each input as a fast-start MP4 exactly like `vid remux` (video is never re-encoded) and then applies the codec tags Apple software expects:
+Pass `--apple-compatible` when a file should play in QuickTime Player, Photos, Apple TV, or iOS. A plain remux can produce an MP4 that other players accept but Apple software refuses or plays without video, because Apple software expects particular codec tags on HEVC and Dolby tracks. `--apple-compatible` performs the same repackaging (video is still never re-encoded) and then applies those tags:
 
-| Stream                                  | What `tag` changes                                                       |
-| --------------------------------------- | ------------------------------------------------------------------------ |
+| Stream                                  | What `--apple-compatible` changes                                          |
+| --------------------------------------- | -------------------------------------------------------------------------- |
 | HEVC video                              | Tags the track `hvc1` instead of `hev1` and inserts access-unit delimiters |
-| Copied AC-3 audio                       | Tags the track `ac-3`                                                    |
-| Copied E-AC-3 audio                     | Tags the track `ec-3`                                                    |
-| Audio encoded with `--audio-codec eac3` | Tags the track `ec-3`                                                    |
-| H.264 video, AAC audio                  | Nothing; Apple software already recognizes them                          |
+| Copied AC-3 audio                       | Tags the track `ac-3`                                                      |
+| Copied E-AC-3 audio                     | Tags the track `ec-3`                                                      |
+| Audio encoded with `--audio-codec eac3` | Tags the track `ec-3`                                                      |
+| H.264 video, AAC audio                  | Nothing; Apple software already recognizes them                            |
 
 ```sh
-vid tag Movie.mkv
-vid tag Movie.mp4 --replace
-vid tag Movie.mkv --audio-codec eac3 --audio-bitrate 320k
-vid tag ~/Media/Movies --recursive --remove-source
+vid remux Movie.mkv --apple-compatible
+vid remux Movie.mkv --apple-compatible --subtitles extract
+vid remux Movie.mp4 --apple-compatible --replace
+vid remux ~/Media/Movies --recursive --apple-compatible --remove-source
 ```
 
-Options specific to `tag`:
+Use `vid inspect` on the output to confirm the tags: the video stream's `codecTag` reads `hvc1` and Dolby audio streams read `ac-3` or `ec-3`.
 
-| Option                                       | Default   | Behavior                        |
-| -------------------------------------------- | --------- | ------------------------------- |
-| `--subtitles` (`extract`, `text`, or `none`) | `extract` | Select subtitle handling        |
-| `--audio-codec` (`copy`, `eac3`, or `aac`)   | `copy`    | Copy or encode audio            |
-| `--audio-bitrate <bitrate>`                  | `320k`    | Set bitrate when encoding audio |
-
-> `vid tag` replaces `vid remux --apple-compatible`, which has been removed so that Apple tagging has exactly one name. Two defaults differ from the old flag: `tag` extracts bitmap subtitles (pass `--subtitles text` for the old `remux` behavior), and an MP4 input is written to `Movie.tagged.mp4` rather than `Movie.remuxed.mp4`.
+> `vid remux --apple-compatible` replaces the former `vid tag` command. To reproduce `vid tag` exactly, pass `--subtitles extract`, because `tag` extracted bitmap subtitles by default and plain `remux` keeps only text subtitles. An MP4 input is now written to `Movie.remuxed.mp4` rather than `Movie.tagged.mp4`.
 
 ## `vid encode`
 
@@ -405,7 +396,7 @@ Probes each input with `ffprobe` and reports its duration and streams without ch
 ```sh
 vid inspect Movie.mkv
 vid inspect ~/Media/Incoming --recursive
-vid inspect "$(vid tag Movie.mkv | jq -r '.items[0].output')"
+vid inspect "$(vid remux Movie.mkv --apple-compatible | jq -r '.items[0].output')"
 ```
 
 ```json
@@ -434,7 +425,6 @@ The generated help and `vid schema` are the authoritative option references. Bot
 vid --help
 vid convert --help
 vid remux --help
-vid tag --help
 vid encode --help
 vid repair --help
 vid subtitles --help

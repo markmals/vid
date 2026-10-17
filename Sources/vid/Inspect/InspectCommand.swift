@@ -16,7 +16,7 @@ struct InspectCommand: AsyncParsableCommand {
             Examples:
               vid inspect Movie.mkv
               vid inspect ~/Media/Incoming --recursive
-              vid inspect "$(vid tag Movie.mkv | jq -r '.items[0].output')"
+              vid inspect "$(vid remux Movie.mkv --apple-compatible | jq -r '.items[0].output')"
             """,
     )
 

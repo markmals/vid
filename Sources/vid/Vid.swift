@@ -22,7 +22,6 @@ struct Vid: AsyncParsableCommand {
         subcommands: [
             ConvertCommand.self,
             RemuxCommand.self,
-            TagCommand.self,
             EncodeCommand.self,
             RepairCommand.self,
             SubtitlesCommand.self,

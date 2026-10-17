@@ -51,22 +51,22 @@ struct CommandTests {
                     atPath: directory.appendingPathComponent("remux.mp4").path
                 ))
 
-            let tagInput = try writeTestFile(directory.appendingPathComponent("tag.mkv"))
-            var tag = try TagCommand.parse([
-                tagInput.path,
+            let appleInput = try writeTestFile(directory.appendingPathComponent("apple.mkv"))
+            var appleRemux = try RemuxCommand.parse([
+                appleInput.path,
+                "--apple-compatible",
                 "--subtitles", "extract",
                 "--audio-codec", "copy",
-                "--audio-bitrate", "320k",
                 "--output-directory", outputDirectory.path,
             ])
-            try await tag.run()
+            try await appleRemux.run()
             #expect(
                 FileManager.default.fileExists(
-                    atPath: outputDirectory.appendingPathComponent("tag.mp4").path
+                    atPath: outputDirectory.appendingPathComponent("apple.mp4").path
                 ))
             #expect(
                 FileManager.default.fileExists(
-                    atPath: outputDirectory.appendingPathComponent("tag_sub3.sup").path
+                    atPath: outputDirectory.appendingPathComponent("apple_sub3.sup").path
                 ))
 
             let encodeInput = try writeTestFile(directory.appendingPathComponent("encode.mkv"))
@@ -150,7 +150,7 @@ struct CommandTests {
         let invocations = [
             ["convert", movie.path, "--replace", "--overwrite"],
             ["remux", movie.path, "--remove-source", "--overwrite"],
-            ["tag", movie.path, "--replace", "--overwrite"],
+            ["remux", movie.path, "--apple-compatible", "--replace", "--overwrite"],
             ["encode", movie.path, "--remove-source", "--overwrite"],
             ["repair", movie.path, "--replace", "--overwrite"],
             ["subtitles", "add", movie.path, subtitle.path, "--remove-subtitle", "--overwrite"],

@@ -6,7 +6,7 @@ import MediaProcessing
 /// without re-encoding the video, optionally applying Apple-compatible tagging.
 public struct RemuxPlan: MediaOperationPlan {
     /// The filename suffix applied when the default output would collide with
-    /// the source file (`remuxed` or `tagged`, chosen by the caller).
+    /// the source file (for example `remuxed`), chosen by the caller.
     public let outputFilenameSuffix: String
 
     /// The settings controlling Apple compatibility, audio, and subtitle handling.
