@@ -30,7 +30,7 @@ vid subtitles add-matching
 
 | Command                      | Accepts files                   | Accepts directories | Purpose                                                                        |
 | ---------------------------- | ------------------------------- | ------------------- | ------------------------------------------------------------------------------ |
-| `vid convert`                | One file                        | Yes, recursively    | Convert a file or media library to Apple-compatible MP4, replacing each source |
+| `vid convert`                | One file                        | Yes, recursively    | Convert a file or media library to Apple-compatible MP4                        |
 | `vid remux`                  | Yes, one or more                | Yes                 | Repackage media as MP4 without re-encoding video                               |
 | `vid tag`                    | Yes, one or more                | Yes                 | Create an Apple-compatible MP4 without re-encoding video                       |
 | `vid encode`                 | Yes, one or more                | Yes                 | Encode video as HEVC in an Apple-compatible MP4                                |
@@ -50,9 +50,7 @@ vid tag movie.mkv ~/Downloads/another-movie.mkv
 vid encode ~/Media/Incoming movie.mkv
 ```
 
-`vid convert` instead accepts exactly one file or directory path. A directory is
-always searched recursively; its fixed input set is `avi`, `mkv`, `mov`, and
-`mp4`.
+`vid convert` instead accepts exactly one file or directory path. A directory is always searched recursively; its fixed input set is `avi`, `mkv`, `mov`, and `mp4`.
 
 A directory is processed at its top level by default. Pass `--recursive` or `-r` to descend into subdirectories:
 
@@ -70,9 +68,7 @@ An explicitly supplied file is ignored unless its extension is in that list. Dup
 
 ## Output and source-file behavior
 
-Source files are preserved by default except when using `vid convert`.
-`vid convert` replaces each successfully converted source with its corresponding
-MP4 and overwrites an existing destination MP4.
+Source files are preserved by default. Every media command, including `vid convert`, deletes or replaces a source only when `--remove-source` or `--replace` is passed.
 
 For a non-MP4 input, the output uses the same basename with an `.mp4` extension:
 
@@ -83,6 +79,7 @@ Movie.mkv -> Movie.mp4
 For an MP4 input, the source cannot also be the default output. A suffix identifies the operation:
 
 ```text
+Movie.mp4 -> Movie.converted.mp4
 Movie.mp4 -> Movie.remuxed.mp4
 Movie.mp4 -> Movie.tagged.mp4
 Movie.mp4 -> Movie.encoded.mp4
@@ -90,8 +87,7 @@ Movie.mp4 -> Movie.repaired.mp4
 Movie.mp4 -> Movie.subtitled.mp4
 ```
 
-The `remux`, `tag`, `encode`, `repair`, and subtitle commands support these
-output options:
+Every media command supports these output options:
 
 | Option                           | Behavior                                                                                                               |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -102,10 +98,7 @@ output options:
 
 `--replace` cannot be combined with `--output-directory`.
 
-> `vid convert` always replaces each successfully converted input. The
-> `--remove-source`, `--replace`, `--remove-subtitle`, and `--remove-subtitles`
-> options also permanently delete files. None of these operations move files to
-> the macOS Trash or a Linux desktop trash directory.
+> The `--remove-source`, `--replace`, `--remove-subtitle`, and `--remove-subtitles` options permanently delete files. None of these operations move files to the macOS Trash or a Linux desktop trash directory.
 
 FFmpeg always writes to a hidden temporary file first. `vid` verifies that the temporary output is non-empty before moving it into place or removing a source file. Existing outputs are rejected unless `--overwrite` is present.
 
@@ -190,15 +183,18 @@ The number is the original FFmpeg stream index. PGS subtitles use `.sup`; DVD an
 
 ## `vid convert`
 
-Converts one media file or recursively converts an `avi`, `mkv`, `mov`, or
-`mp4` directory tree to Apple-compatible MP4 files. Each source is replaced only
-after its output has been staged successfully. An existing destination MP4 is
-overwritten.
+Converts one media file or recursively converts an `avi`, `mkv`, `mov`, or `mp4` directory tree to Apple-compatible MP4 files. Sources are kept unless `--replace` or `--remove-source` is passed; with either, each source is removed only after its output has been committed.
 
 ```sh
 vid convert Movie.mkv
-vid convert ~/Media/Library
-vid convert Movie.mkv --video-codec h264
+vid convert ~/Media/Library --replace
+vid convert Movie.mkv --video-codec h264 --output-directory ~/Media/Converted
+```
+
+To replace every source and overwrite MP4 files left by an earlier run, as `vid convert` did before replacement became opt-in, pass both flags:
+
+```sh
+vid convert ~/Media/Library --replace --overwrite
 ```
 
 `--video-codec` controls re-encoding when the existing video cannot be copied.
@@ -218,9 +214,7 @@ Options specific to `convert`:
 | ---------------------------------- | ------- | --------------------------------------------------- |
 | `--video-codec` (`h264` or `h265`) | `h265`  | Select the codec used when video must be re-encoded |
 
-Unlike the other media commands, `convert` has fixed recursive discovery,
-replacement, output, audio, and subtitle policies. It does not accept the shared
-output or subtitle-handling options.
+`convert` accepts the shared output options, but its discovery, audio, and subtitle policies are fixed. It does not accept `--recursive` (directories are always searched recursively) or `--subtitles`.
 
 ## `vid remux`
 

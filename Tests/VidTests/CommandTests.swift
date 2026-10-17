@@ -17,6 +17,24 @@ struct CommandTests {
             at: outputDirectory, withIntermediateDirectories: true)
 
         try await withPrependedPath(tools) {
+            let keptSource = try writeTestFile(directory.appendingPathComponent("kept.mkv"))
+            var convert = try ConvertCommand.parse([keptSource.path])
+            try await convert.run()
+            #expect(FileManager.default.fileExists(atPath: keptSource.path))
+            #expect(
+                FileManager.default.fileExists(
+                    atPath: directory.appendingPathComponent("kept.mp4").path
+                ))
+
+            let replacedSource = try writeTestFile(directory.appendingPathComponent("replaced.mkv"))
+            var replacingConvert = try ConvertCommand.parse([replacedSource.path, "--replace"])
+            try await replacingConvert.run()
+            #expect(!FileManager.default.fileExists(atPath: replacedSource.path))
+            #expect(
+                FileManager.default.fileExists(
+                    atPath: directory.appendingPathComponent("replaced.mp4").path
+                ))
+
             let remuxInput = try writeTestFile(directory.appendingPathComponent("remux.mkv"))
             var remux = try RemuxCommand.parse([
                 remuxInput.path,
