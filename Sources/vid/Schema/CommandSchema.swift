@@ -50,7 +50,7 @@ struct CommandCatalog: Encodable {
     }
 
     private static let conventions = [
-        "On success, standard output holds exactly one JSON document and nothing else.",
+        "On success, standard output holds exactly one JSON document and nothing else. Only --help, --version, and --generate-completion-script print text instead.",
         "Progress and FFmpeg warnings go to standard error. On failure, the exit status is nonzero and the last thing on standard error is a JSON error document.",
         "Every command that changes files accepts --dry-run, which reports the planned changes without making them.",
         "Paths in results are absolute. Run 'vid inspect' on an output to verify its streams.",

@@ -138,7 +138,7 @@ A dry run parses and validates every option, discovers inputs, probes each one w
 
 ## Results, progress, and errors
 
-Every command writes exactly one JSON document to standard output when it succeeds, and nothing else. The document is indented when standard output is a terminal and a single line otherwise, so it can be piped straight into `jq`:
+Every command writes exactly one JSON document to standard output when it succeeds, and nothing else; only `--help`, `--version`, and `--generate-completion-script` print text instead. The document is indented when standard output is a terminal and a single line otherwise, so it can be piped straight into `jq`:
 
 ```sh
 vid remux Movie.mkv | jq -r '.items[].output'
