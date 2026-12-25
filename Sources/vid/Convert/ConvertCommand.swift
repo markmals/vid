@@ -10,8 +10,10 @@ struct ConvertCommand: AsyncParsableCommand {
         abstract: "Convert existing media to Apple-compatible MP4 files.",
         discussion: """
             Copies video that is already compatible and otherwise encodes it with \
-            --video-codec. Normalizes audio per stream, embeds one preferred text \
-            subtitle, and writes the remaining subtitles as sidecars beside the output.
+            --video-codec. Copied video keeps any Dolby Vision metadata; Dolby \
+            Vision profile 5 video that would need encoding is refused. Normalizes \
+            audio per stream, embeds one preferred text subtitle, and writes the \
+            remaining subtitles as sidecars beside the output.
 
             Sources are kept unless --replace or --remove-source is passed.
 

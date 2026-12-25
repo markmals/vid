@@ -13,6 +13,9 @@ struct RepairCommand: AsyncParsableCommand {
             first audio stream only, libx264 at CRF 18 with yadif deinterlacing \
             and yuv420p, AAC audio at 192 kb/s, and no subtitles.
 
+            Dolby Vision profile 5 video is refused: its picture cannot be shown \
+            without the Dolby Vision metadata, which encoding drops.
+
             Examples:
               vid repair Broken.mkv
               vid repair Broken.mp4 --replace

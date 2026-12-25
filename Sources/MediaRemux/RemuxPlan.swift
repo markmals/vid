@@ -21,8 +21,9 @@ public struct RemuxPlan: MediaOperationPlan {
     /// Builds the FFmpeg execution plan that remuxes the source to MP4.
     ///
     /// The video stream is copied; audio and subtitles are mapped per the
-    /// settings. When Apple compatibility is requested, HEVC video gains an
-    /// access-unit-delimiter bitstream filter and `hvc1` tag, and audio streams
+    /// settings. A Dolby Vision configuration is kept. When Apple compatibility
+    /// is requested, HEVC video gains an access-unit-delimiter bitstream filter
+    /// and an `hvc1` tag (`dvh1` for profile 5 Dolby Vision), and audio streams
     /// receive Apple codec tags.
     ///
     /// - Parameters:
@@ -53,13 +54,17 @@ public struct RemuxPlan: MediaOperationPlan {
             to: &arguments,
         )
         arguments += ["-c:v", "copy"]
+        FFmpegPlanSupport.appendDolbyVisionOptions(forCopied: video, to: &arguments)
         FFmpegPlanSupport.appendAudioEncoding(settings.audioEncoding, to: &arguments)
         FFmpegPlanSupport.appendSubtitleOutputOptions(for: subtitles, to: &arguments)
         arguments += ["-map_metadata", "0"]
 
         if settings.isAppleCompatible {
             if video.codecName == "hevc" {
-                arguments += ["-bsf:v", "hevc_metadata=aud=insert", "-tag:v:0", "hvc1"]
+                arguments += [
+                    "-bsf:v", "hevc_metadata=aud=insert",
+                    "-tag:v:0", FFmpegPlanSupport.appleTag(forCopiedHEVC: video),
+                ]
             }
             FFmpegPlanSupport.appendAudioTags(
                 sourceStreams: audio,

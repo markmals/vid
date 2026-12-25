@@ -40,7 +40,7 @@ enum ErrorCode: String, CaseIterable, Encodable, Sendable {
         case .conflict:
             "An output already exists, or two inputs would be written to the same output."
         case .unsupportedMedia:
-            "ffprobe could not read the input as media, or it lacks a stream the command requires."
+            "ffprobe could not read the input as media, it lacks a stream the command requires, or its video cannot be re-encoded without ruining the picture."
         case .permissionDenied:
             "The filesystem refused to read or write a path."
         case .toolNotFound:

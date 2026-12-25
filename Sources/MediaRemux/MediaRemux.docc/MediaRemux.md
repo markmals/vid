@@ -3,7 +3,8 @@
 Repackage media as MP4 without re-encoding video.
 
 The plan can copy or encode audio, keep or extract subtitles, and apply the HEVC
-and Dolby tags used by Apple playback software.
+and Dolby tags used by Apple playback software. Copied video keeps its Dolby
+Vision configuration.
 
 ```swift
 import MediaProcessing

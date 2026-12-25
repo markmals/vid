@@ -12,14 +12,15 @@ struct RemuxCommand: AsyncParsableCommand {
         discussion: """
             Copies the primary video stream and every audio stream into an MP4 \
             container, keeping or extracting subtitles according to --subtitles. \
-            Video is never re-encoded; audio is copied unless --audio-codec says \
-            otherwise.
+            Video is never re-encoded and keeps any Dolby Vision metadata; audio \
+            is copied unless --audio-codec says otherwise.
 
             Add --apple-compatible when the file should play in QuickTime Player, \
             Photos, Apple TV, or iOS. It applies the codec tags Apple software \
             needs to recognize the streams:
 
               - HEVC video: tagged hvc1 instead of hev1, with access-unit delimiters
+              - Dolby Vision profile 5 HEVC video: tagged dvh1 instead of hvc1
               - Copied AC-3 and E-AC-3 audio: tagged ac-3 and ec-3
               - Audio encoded with --audio-codec eac3: tagged ec-3
 
@@ -49,7 +50,8 @@ struct RemuxCommand: AsyncParsableCommand {
         name: .customLong("apple-compatible"),
         help: """
             Apply the codec tags QuickTime, Photos, Apple TV, and iOS require: \
-            hvc1 for HEVC video and ac-3 or ec-3 for Dolby audio.
+            hvc1 (dvh1 for Dolby Vision profile 5) for HEVC video and ac-3 or \
+            ec-3 for Dolby audio.
             """)
     var isAppleCompatible = false
 

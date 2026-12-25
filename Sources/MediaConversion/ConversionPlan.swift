@@ -47,7 +47,7 @@ public struct ConversionPlan: MediaOperationPlan {
             to: &arguments
         )
         appendSelectedSubtitleMap(subtitleSelection.selected, to: &arguments)
-        appendVideoEncoding(for: video, to: &arguments)
+        try appendVideoEncoding(for: video, input: input, to: &arguments)
         appendAudioEncoding(for: probe.audioStreams, to: &arguments)
         appendSubtitleEncoding(subtitleSelection.selected, to: &arguments)
         arguments += ["-map_metadata", "0", "-movflags", "+faststart", output.path]
@@ -60,8 +60,9 @@ public struct ConversionPlan: MediaOperationPlan {
 
     private func appendVideoEncoding(
         for video: MediaStream,
+        input: URL,
         to arguments: inout [String]
-    ) {
+    ) throws {
         let shouldCopy: Bool
         switch settings.videoCodec {
         case .h264:
@@ -72,7 +73,9 @@ public struct ConversionPlan: MediaOperationPlan {
 
         if shouldCopy {
             arguments += ["-c:v", "copy"]
+            FFmpegPlanSupport.appendDolbyVisionOptions(forCopied: video, to: &arguments)
         } else {
+            try FFmpegPlanSupport.requireEncodableVideo(video, input: input)
             let encoder = settings.videoCodec == .h264 ? "libx264" : "libx265"
             arguments += [
                 "-c:v", encoder,
@@ -85,7 +88,8 @@ public struct ConversionPlan: MediaOperationPlan {
             if video.codecName == "hevc", video.codecTagString != "hvc1" {
                 arguments += ["-bsf:v", "hevc_metadata=aud=insert"]
             }
-            arguments += ["-tag:v:0", "hvc1"]
+            let tag = shouldCopy ? FFmpegPlanSupport.appleTag(forCopiedHEVC: video) : "hvc1"
+            arguments += ["-tag:v:0", tag]
         }
     }
 

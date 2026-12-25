@@ -33,7 +33,8 @@ public struct AddSubtitlePlan: MediaOperationPlan {
     ///
     /// The source video and audio are copied. Existing text subtitles and the
     /// external subtitle are encoded as `mov_text`; bitmap subtitles are
-    /// extracted as sidecars. HEVC video is tagged `hvc1`.
+    /// extracted as sidecars. HEVC video is tagged `hvc1` (`dvh1` for profile 5
+    /// Dolby Vision), and a Dolby Vision configuration is kept.
     ///
     /// - Parameters:
     ///   - input: The source media file to add the subtitle to.
@@ -67,6 +68,7 @@ public struct AddSubtitlePlan: MediaOperationPlan {
             "-c:s", "mov_text",
             "-map_metadata", "0",
         ]
+        FFmpegPlanSupport.appendDolbyVisionOptions(forCopied: video, to: &arguments)
 
         let addedSubtitleIndex = existingSubtitles.count
         arguments += [
@@ -75,7 +77,7 @@ public struct AddSubtitlePlan: MediaOperationPlan {
         ]
 
         if video.codecName == "hevc" {
-            arguments += ["-tag:v:0", "hvc1"]
+            arguments += ["-tag:v:0", FFmpegPlanSupport.appleTag(forCopiedHEVC: video)]
         }
         FFmpegPlanSupport.appendAudioTags(
             sourceStreams: audio,

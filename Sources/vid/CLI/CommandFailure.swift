@@ -93,6 +93,14 @@ extension CommandFailure {
             )
         case .noVideoStream(let path):
             self.init(code: .unsupportedMedia, message: message, details: ["path": path])
+        case .unencodableDolbyVision(let path, _):
+            self.init(
+                code: .unsupportedMedia,
+                message: message,
+                details: ["path": path],
+                suggestion:
+                    "Use vid remux, which copies the video and keeps its Dolby Vision metadata."
+            )
         case .outputExists(let path):
             self.init(
                 code: .conflict,

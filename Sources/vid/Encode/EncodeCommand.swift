@@ -15,6 +15,10 @@ struct EncodeCommand: AsyncParsableCommand {
             default, audio is encoded as E-AC-3, text subtitles become mov_text \
             tracks, and bitmap subtitles are extracted beside the output.
 
+            Dolby Vision profile 5 video is refused: its picture cannot be shown \
+            without the Dolby Vision metadata, which encoding drops. Remux it \
+            instead.
+
             Examples:
               vid encode Movie.mkv
               vid encode Movie.mkv --preset slow --crf 20

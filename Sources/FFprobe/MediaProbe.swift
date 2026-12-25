@@ -131,6 +131,35 @@ public struct MediaStream: Decodable, Sendable {
         }
     }
 
+    /// A side-data block attached to a stream. Only the fields of a Dolby
+    /// Vision configuration record are decoded.
+    public struct SideData: Decodable, Sendable {
+        /// The side-data kind, such as `DOVI configuration record`.
+        public let type: String?
+        /// The Dolby Vision profile, for a Dolby Vision configuration record.
+        public let dolbyVisionProfile: Int?
+        /// The Dolby Vision base-layer signal compatibility ID. `0` means the
+        /// base layer cannot be shown without the Dolby Vision metadata.
+        public let dolbyVisionCompatibilityID: Int?
+
+        /// Creates stream side data.
+        public init(
+            type: String?,
+            dolbyVisionProfile: Int? = nil,
+            dolbyVisionCompatibilityID: Int? = nil,
+        ) {
+            self.type = type
+            self.dolbyVisionProfile = dolbyVisionProfile
+            self.dolbyVisionCompatibilityID = dolbyVisionCompatibilityID
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case type = "side_data_type"
+            case dolbyVisionProfile = "dv_profile"
+            case dolbyVisionCompatibilityID = "dv_bl_signal_compatibility_id"
+        }
+    }
+
     /// The stream's index within the media file.
     public let index: Int
     /// The name of the codec used by the stream.
@@ -145,6 +174,8 @@ public struct MediaStream: Decodable, Sendable {
     public let disposition: Disposition?
     /// The stream's metadata tags.
     public let tags: Tags?
+    /// The stream's side-data blocks.
+    public let sideData: [SideData]?
 
     /// Creates stream metadata.
     public init(
@@ -155,6 +186,7 @@ public struct MediaStream: Decodable, Sendable {
         tags: Tags?,
         codecTagString: String? = nil,
         channels: Int? = nil,
+        sideData: [SideData]? = nil,
     ) {
         self.index = index
         self.codecName = codecName
@@ -163,6 +195,24 @@ public struct MediaStream: Decodable, Sendable {
         self.channels = channels
         self.disposition = disposition
         self.tags = tags
+        self.sideData = sideData
+    }
+
+    /// The stream's Dolby Vision configuration record, when it carries one.
+    ///
+    /// - Complexity: O(n), where n is the number of side-data blocks.
+    public var dolbyVisionConfiguration: SideData? {
+        sideData?.first { $0.type == "DOVI configuration record" }
+    }
+
+    /// Whether the stream is Dolby Vision whose base layer cannot be shown
+    /// without its Dolby Vision metadata (profile 5). Such pictures are coded
+    /// in Dolby's IPT color space and play pink and green when read as plain
+    /// HEVC.
+    ///
+    /// - Complexity: O(n), where n is the number of side-data blocks.
+    public var requiresDolbyVisionMetadata: Bool {
+        dolbyVisionConfiguration?.dolbyVisionCompatibilityID == 0
     }
 
     /// Whether the stream is a bitmap subtitle.
@@ -196,6 +246,7 @@ public struct MediaStream: Decodable, Sendable {
         case codecType = "codec_type"
         case disposition
         case index
+        case sideData = "side_data_list"
         case tags
     }
 
@@ -249,7 +300,7 @@ public struct MediaProber: MediaProbing {
             arguments: [
                 "-v", "error",
                 "-show_entries",
-                "format=duration:stream=index,codec_name,codec_tag_string,codec_type,channels,disposition:stream_tags=language,title",
+                "format=duration:stream=index,codec_name,codec_tag_string,codec_type,channels,disposition:stream_tags=language,title:stream_side_data=side_data_type,dv_profile,dv_bl_signal_compatibility_id",
                 "-of", "json",
                 file.path,
             ],

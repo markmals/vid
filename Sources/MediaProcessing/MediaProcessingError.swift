@@ -14,6 +14,9 @@ public enum MediaProcessingError: Error, LocalizedError, Sendable {
     case incompatibleOutputOptions(reason: String)
     /// The input does not contain a usable video stream.
     case noVideoStream(path: String)
+    /// The input's video is Dolby Vision that re-encoding would ruin, because
+    /// its picture cannot be shown without the Dolby Vision metadata.
+    case unencodableDolbyVision(path: String, profile: Int?)
     /// An output already exists and replacement was not requested.
     case outputExists(path: String)
 
@@ -34,6 +37,10 @@ public enum MediaProcessingError: Error, LocalizedError, Sendable {
             "Incompatible output options: \(reason)"
         case .noVideoStream(let path):
             "'\(path)' does not contain a video stream."
+        case .unencodableDolbyVision(let path, let profile):
+            "'\(path)' is Dolby Vision\(profile.map { " profile \($0)" } ?? "") video with no "
+                + "backward-compatible base layer; re-encoding it drops the Dolby Vision "
+                + "metadata and leaves the picture pink and green."
         case .outputExists(let path):
             "Output already exists at '\(path)'."
         }

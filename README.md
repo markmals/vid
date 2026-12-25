@@ -182,7 +182,7 @@ When a batch stops partway, `items` lists the inputs that already completed (the
 | Code                | Exit status | Meaning                                                                            |
 | ------------------- | ----------- | ---------------------------------------------------------------------------------- |
 | `INVALID_ARGUMENT`  | 64          | An argument is missing, malformed, or combined with an incompatible one            |
-| `UNSUPPORTED_MEDIA` | 65          | ffprobe could not read the input as media, or it lacks a required stream           |
+| `UNSUPPORTED_MEDIA` | 65          | ffprobe could not read the input as media, it lacks a required stream, or its Dolby Vision video cannot be re-encoded |
 | `NOT_FOUND`         | 66          | An input path does not exist, or no supported media files matched it               |
 | `TOOL_NOT_FOUND`    | 69          | `ffmpeg` or `ffprobe` is not installed or not on `PATH`                            |
 | `INTERNAL`          | 70          | An unexpected failure inside `vid`                                                 |
@@ -232,7 +232,7 @@ vid convert ~/Media/Library --replace --overwrite
 `--video-codec` controls re-encoding when the existing video cannot be copied.
 The default `h265` mode copies HEVC and encodes other video with `libx265`.
 The `h264` mode copies H.264 and HEVC and encodes other video with `libx264`.
-Both modes use CRF 18 and the `veryslow` encoder preset.
+Both modes use CRF 18 and the `veryslow` encoder preset. Copied Dolby Vision video keeps its Dolby Vision metadata; see [Dolby Vision](#dolby-vision).
 
 AAC and E-AC-3 audio are copied. Other mono and stereo audio is encoded as AAC
 at 192 kb/s; audio with more than two channels is encoded as E-AC-3 at 640 kb/s.
@@ -250,7 +250,7 @@ Options specific to `convert`:
 
 ## `vid remux`
 
-Repackages the primary video stream, all audio streams, and selected subtitles into a fast-start MP4. Video is always copied. Audio is copied by default but can be encoded as E-AC-3 or AAC.
+Repackages the primary video stream, all audio streams, and selected subtitles into a fast-start MP4. Video is always copied, along with any Dolby Vision metadata. Audio is copied by default but can be encoded as E-AC-3 or AAC.
 
 ```sh
 vid remux Movie.mkv
@@ -275,6 +275,7 @@ Pass `--apple-compatible` when a file should play in QuickTime Player, Photos, A
 | Stream                                  | What `--apple-compatible` changes                                          |
 | --------------------------------------- | -------------------------------------------------------------------------- |
 | HEVC video                              | Tags the track `hvc1` instead of `hev1` and inserts access-unit delimiters |
+| Dolby Vision profile 5 HEVC video       | Tags the track `dvh1`, which Apple software requires for it                |
 | Copied AC-3 audio                       | Tags the track `ac-3`                                                      |
 | Copied E-AC-3 audio                     | Tags the track `ec-3`                                                      |
 | Audio encoded with `--audio-codec eac3` | Tags the track `ec-3`                                                      |
@@ -287,13 +288,19 @@ vid remux Movie.mp4 --apple-compatible --replace
 vid remux ~/Media/Movies --recursive --apple-compatible --remove-source
 ```
 
-Use `vid inspect` on the output to confirm the tags: the video stream's `codecTag` reads `hvc1` and Dolby audio streams read `ac-3` or `ec-3`.
+Use `vid inspect` on the output to confirm the tags: the video stream's `codecTag` reads `hvc1` (`dvh1` for Dolby Vision profile 5) and Dolby audio streams read `ac-3` or `ec-3`.
+
+### Dolby Vision
+
+Every command that copies video (`convert`, `remux`, and `subtitles add`) keeps the stream's Dolby Vision configuration in the MP4 and tags profile 5 HEVC video `dvh1`. Profile 5, common on streaming WEB-DL releases, has no picture that can be shown without its Dolby Vision metadata: an MP4 that loses the metadata plays with pink and green colors.
+
+An encoder drops Dolby Vision metadata, so `encode`, `repair`, and a `convert` that would re-encode refuse profile 5 video with an `UNSUPPORTED_MEDIA` error instead of writing an unwatchable file. Remux it instead. Profiles 7 and 8 have a base layer that plays on its own, so they can still be encoded, as HDR10 or SDR without Dolby Vision.
 
 > `vid remux --apple-compatible` replaces the former `vid tag` command. To reproduce `vid tag` exactly, pass `--subtitles extract`, because `tag` extracted bitmap subtitles by default and plain `remux` keeps only text subtitles. An MP4 input is now written to `Movie.remuxed.mp4` rather than `Movie.tagged.mp4`.
 
 ## `vid encode`
 
-Encodes the primary video stream with `libx265`, tags it as `hvc1`, and writes an Apple-compatible MP4. By default, audio is encoded as E-AC-3 at 320 kb/s, text subtitles become `mov_text`, and bitmap subtitles are extracted.
+Encodes the primary video stream with `libx265`, tags it as `hvc1`, and writes an Apple-compatible MP4. By default, audio is encoded as E-AC-3 at 320 kb/s, text subtitles become `mov_text`, and bitmap subtitles are extracted. Dolby Vision profile 5 video is refused; see [Dolby Vision](#dolby-vision).
 
 ```sh
 vid encode Movie.mkv
@@ -334,6 +341,8 @@ Uses a fixed compatibility-oriented H.264/AAC profile for problematic or interla
 - AAC audio at 192 kb/s
 - No subtitle tracks
 - MP4 fast start
+
+Dolby Vision profile 5 video is refused; see [Dolby Vision](#dolby-vision).
 
 ```sh
 vid repair Broken.mkv

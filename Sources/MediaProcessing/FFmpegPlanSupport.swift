@@ -42,6 +42,53 @@ public enum FFmpegPlanSupport {
         return video
     }
 
+    /// Returns the MP4 codec tag Apple software needs on copied HEVC video.
+    ///
+    /// Dolby Vision whose base layer cannot be shown without its metadata
+    /// (profile 5) is tagged `dvh1`; all other HEVC video is tagged `hvc1`.
+    ///
+    /// - Parameter video: The HEVC video stream being copied.
+    /// - Returns: `dvh1` or `hvc1`.
+    public static func appleTag(forCopiedHEVC video: MediaStream) -> String {
+        video.requiresDolbyVisionMetadata ? "dvh1" : "hvc1"
+    }
+
+    /// Appends the options that keep a copied stream's Dolby Vision
+    /// configuration in the MP4 output.
+    ///
+    /// FFmpeg's MP4 muxer writes the Dolby Vision configuration box (`dvcC`)
+    /// only under `-strict unofficial`. Without it, profile 5 video plays pink
+    /// and green.
+    ///
+    /// - Parameters:
+    ///   - video: The video stream being copied.
+    ///   - arguments: The FFmpeg arguments to append the options to.
+    public static func appendDolbyVisionOptions(
+        forCopied video: MediaStream,
+        to arguments: inout [String],
+    ) {
+        if video.dolbyVisionConfiguration != nil {
+            arguments += ["-strict", "unofficial"]
+        }
+    }
+
+    /// Rejects re-encoding video whose picture cannot be shown without its
+    /// Dolby Vision metadata, which an encoder drops.
+    ///
+    /// - Parameters:
+    ///   - video: The video stream the plan would re-encode.
+    ///   - input: The source file whose path is reported on failure.
+    /// - Throws: ``MediaProcessingError/unencodableDolbyVision(path:profile:)``
+    ///   when `video` is profile 5 Dolby Vision.
+    public static func requireEncodableVideo(_ video: MediaStream, input: URL) throws {
+        if video.requiresDolbyVisionMetadata {
+            throw MediaProcessingError.unencodableDolbyVision(
+                path: input.path,
+                profile: video.dolbyVisionConfiguration?.dolbyVisionProfile
+            )
+        }
+    }
+
     /// Returns the text subtitle streams to keep for the given handling mode.
     ///
     /// - Parameters:

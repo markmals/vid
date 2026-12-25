@@ -31,13 +31,15 @@ public struct EncodePlan: MediaOperationPlan {
     /// - Returns: The execution plan with the FFmpeg arguments and any bitmap
     ///   subtitles to extract.
     /// - Throws: `MediaProcessingError.noVideoStream(path:)` when `input` has no
-    ///   video stream.
+    ///   video stream, or `MediaProcessingError.unencodableDolbyVision(path:profile:)`
+    ///   when its video is profile 5 Dolby Vision.
     public func makeExecutionPlan(
         input: URL,
         output: URL,
         probe: MediaProbe,
     ) throws -> FFmpegExecutionPlan {
         let video = try FFmpegPlanSupport.requiredVideoStream(in: probe, input: input)
+        try FFmpegPlanSupport.requireEncodableVideo(video, input: input)
         let audio = probe.audioStreams.filter { stream in
             guard let language = stream.language else {
                 return true
